@@ -92,7 +92,24 @@ Tried:
   - Reverted to the stock QML. The patched files are kept for reference (`~/qml-felix/` on the device).
   - The earlier "black screen" with the patch was only the display timing out. The old logind settings then powered the phone off on the power key.
 
-Conclusion: hiding the second panel in QML is not enough, because Lomiri itself has to see a single output. Next step: look at how qtmir's `ScreensModel` decides which outputs are "used", and find a clean way to mark the inactive panel unused from the Hall sensor state. Also check whether other dual-display Ubuntu Touch ports already solved this.
+- QML v2: same as above, plus switch the cover off through qtmir (`screen.beginConfiguration()`, `cfg.used = false`, `screen.applyConfiguration(cfg)`).
+  - The call succeeds (`qml: felix: screen 1 used -> false applied: true`) and Mir reconfigures.
+  - Right after that, Mir reports `Output 2: DisplayPort connected, used` again, and the keyboard is still zero-width.
+
+### What the qtmir / Lomiri code says
+
+Sources: `qtmir` (`src/platforms/mirserver`) and `lomiri` (`plugins/WindowManager`), matching the installed qtmir 0.7.2 and lomiri 0.5.0.
+
+- `DisplayConfigurationPolicy::apply_to()`: when an LVDS/DSI panel is present and more than one output is connected, every non-LVDS/DSI output gets `form_factor = monitor` and `scale = 1`. The cover panel shows up as `DisplayPort`, so it is always treated as a monitor.
+- `ScreensModel::updateInternal()` creates a `PlatformScreen` for every **connected** output, used or not. For unused outputs it only hides their windows. So Lomiri's `Screens.count` (`plugins/WindowManager/Screens.cpp`) stays at 2 even after `used = false`.
+- `ScreensController::setOutputConfiguration()` / `Screen.applyConfiguration()` can change `used`, `scale` and `formFactor` at runtime (`ScreenConfig` in `plugins/WindowManager/Screen.h`).
+
+Conclusion: no QML-only solution. The clean fix is a small qtmir patch:
+1. In `DisplayConfigurationPolicy`, on a device with two built-in panels, mark the inactive panel `used = false` and keep the active one `form_factor = phone` with the deviceinfo scale.
+2. In `ScreensModel`, skip outputs with `used = false`, so Lomiri sees exactly one screen and runs its normal phone/tablet shell with the on-screen keyboard. No QML changes.
+3. Switch the used output when the Hall sensor state changes.
+
+This needs a rebuilt `qtmir` package (arm64, Ubuntu 24.04 / UT 24.04-2.x). Stock QML is back on the device.
 
 Also seen:
 - The UI follows the accelerometer, but on the inner panel it is off by 90°. The inner panel is mounted rotated relative to the sensor axes, so the orientations need remapping in `felix.yaml`.
