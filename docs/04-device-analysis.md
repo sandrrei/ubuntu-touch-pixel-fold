@@ -196,3 +196,11 @@ ro.board.api_level=202404
 ```
 
 No `ro.vndk.version`: the felix Android 14 QPR3 vendor is already built without VNDK. Working assumption: the vendor is API 34, so `deviceinfo_halium_version="14"` (LineageOS 21, the matching source base, is also QPR3). To be confirmed with UBports porters; plan B is an older Android 14 build (`UQ1A`/`AP1A`) checked the same way.
+
+**Research (2026-11-28):**
+- AOSP documents this: from **Android 14 QPR3** the vendor API level is decoupled from the SDK level and uses the `YYYYMM` format (`ro.board.api_level`). [AOSP — API flags](https://source.android.com/docs/core/architecture/api-flags)
+- AOSP added `AVendorSupport_getVendorApiLevel()` (libvendorsupport) as the replacement for `ro.vndk.version` on VNDK-deprecated vendors. [commit c0659f01](https://gitlab.e.foundation/e/os/android_system_core/-/commit/c0659f0107014651f24d7d14cc8ce301e6a0467d)
+- UBports forum: porters say the **VNDK version** is what selects the Halium version, and assume VNDK deprecation starts with Android 15. Nobody reports a Halium 14 port on an Android 14 QPR3 vendor without `ro.vndk.version`. [UBports forum — Android version and Libhybris](https://forums.ubports.com/post/89264)
+- No existing Halium 14 port on a Tensor Pixel was found.
+
+→ Still open; ask in the UBports porting channel (t.me/ubports_porting).

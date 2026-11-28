@@ -184,6 +184,14 @@ Flashed the last Android 14 factory image for felix (`AP2A.240905.003`) partitio
 
 - fastbootd (Android 14 kernel) starts → the Android 17 bootloader accepts the Android 14 boot chain.
 - Android 14 boots; both IMEIs and the EID are reported → modem and `efs` intact.
+- Both displays and both touchscreens work, Wi-Fi works.
+
+| Property | Value |
+|---|---|
+| Build | `AP2A.240905.003`, security patch 2024-09-05 |
+| Kernel | `5.10.198-android13-4-00050-g12f3388846c3-ab11920634` (GKI `android13-5.10`) |
+| Baseband | `g5300q-260818-261007-B-16536936` (kept from Android 17) |
+| Bootloader | `felix-17.0-16466937` (kept) |
 
 The Halium 14 / Android 14 base is confirmed. Exact commands in [docs/02-android-halium-base.md](docs/02-android-halium-base.md).
 
