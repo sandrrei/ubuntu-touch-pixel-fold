@@ -57,6 +57,8 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 | Inner touch lands in the wrong place (E → I) | `fst2` (inner) reports landscape 2208×1840, panel runs portrait 1840×2208 | udev `LIBINPUT_CALIBRATION_MATRIX="0 -1 1 1 0 0"` for `fst2` |
 | Phone powers off when Lomiri is not running | `systemd-logind` defaults: power key → poweroff; Hall sensor → lid → suspend | `overlay/system/etc/systemd/logind.conf.d/50-felix.conf` (ignore both) |
 | On-screen keyboard missing after `lightdm` restart | `maliit-server` loses its Mir connection and does not reconnect | `systemctl --user restart maliit-server` (workaround) |
+| `lomiri-system-compositor` dies with signal 11 right after `Selected Mir display format : 1`, on every start, also with stock qtmir | after an earlier compositor crash, the Android `vendor.hwcomposer-3` service is left in a bad state (still reported `running`) | restart it before lightdm: `sudo setprop ctl.restart vendor.hwcomposer-3` (see below) |
+| Black screen after login when lightdm was restarted by hand | lightdm started a separate greeter (`--mode=greeter`) because the old `phablet` session still existed, then switched back to that session, which no longer had Lomiri | not a bug in the port; a clean restart (or reboot) starts `lomiri --mode=full-greeter` again |
 
 Note: the device boots into **charger mode** (`bootmode:charger`) after a power-off with USB plugged in. The screen then shows only the battery animation. A software reboot (`sudo reboot`, `fastboot reboot`) boots normally.
 
@@ -73,7 +75,14 @@ Note: the device boots into **charger mode** (`bootmode:charger`) after a power-
   - writing `1` to `enable` creates the `hall effect sensor` input device;
   - something disables it after boot, most likely the Android sensors HAL, which reads the Hall sensor through AOC.
 
-## Open problem: two built-in panels
+Clean compositor restart, used for all the tests below:
+
+```bash
+sudo systemctl stop lightdm; sudo setprop ctl.restart vendor.hwcomposer-3; sleep 4
+sudo systemctl reset-failed lightdm; sudo systemctl start lightdm
+```
+
+## Two built-in panels (solved with a qtmir patch)
 
 Lomiri decides only from `Screens.count`:
 - `OrientedShell.qml`: `overrideDeviceName: Screens.count > 1 ? "desktop" : false`, and `oskEnabled` only when `Screens.count === 1`;
@@ -114,3 +123,33 @@ This needs a rebuilt `qtmir` package (arm64, Ubuntu 24.04 / UT 24.04-2.x). Stock
 Also seen:
 - The UI follows the accelerometer, but on the inner panel it is off by 90°. The inner panel is mounted rotated relative to the sensor axes, so the orientations need remapping in `felix.yaml`.
 - After a normal reboot with the stock QML, both panels show an image again.
+
+### The qtmir patch — working ✅
+
+Built from qtmir `ubports/24.04-2.x` (commit `59ab057`, the version installed on 24.04-2.x) in an arm64 Docker container: [tools/qtmir-build/](../tools/qtmir-build/). Only the Mir 1 / Qt 5 variant (`libqt5mir1server.so.1`) is needed. The `main` branch does not work: it needs symbols (`BasicSetDisplayConfigurationStorage`) that the installed Mir does not have.
+
+[`0001-felix-foldable-panels.patch`](../tools/qtmir-build/patches/0001-felix-foldable-panels.patch), enabled only with `QTMIR_FOLDABLE_PANELS=1`:
+- `DisplayConfigurationPolicy::apply_to()`: with two or more connected outputs and a built-in LVDS/DSI panel, read `/sys/devices/platform/hall_sensor/state` (path can be changed with `QTMIR_FOLD_STATE_PATH`). Open → only the inner (LVDS) output is used; closed → only the cover output. The active output gets `form_factor = phone`, the deviceinfo scale and position (0,0); the other gets `used = false` and power off.
+- `ScreensModel::updateInternal()`: outputs with `used = false` get no `PlatformScreen`, so Lomiri sees `Screens.count == 1`.
+
+One more piece is needed in the **system compositor**. Its default layout clones both panels at (0,0), so the cover showed the left 1080 px of the inner panel's image. `MIR_SERVER_DISPLAY_CONFIG=sidebyside` for LSC only (in `/etc/default/lsc-wrapper.d/60-felix.conf`) puts the unused panel outside Lomiri's area, and it stays dark.
+
+Result (2026-11-28):
+- one `PlatformScreen` in the Lomiri log;
+- phone **closed** at session start → login on the cover panel, with the on-screen keyboard;
+- phone **open** → login and the normal shell on the inner panel (keyboard 1840 px wide in portrait, 2208 px in landscape), no touchpad mode; the cover shows the boot splash, then goes dark;
+- PIN login works, and rotation follows the accelerometer (still 90° off, see above).
+
+Device changes (all in [google-felix](https://github.com/sandrrei/google-felix) `overlay/`):
+
+| File | Content |
+|---|---|
+| `/usr/lib/aarch64-linux-gnu/libqt5mir1server.so.1` | patched qtmir, stripped (temporary: a qtmir upgrade overwrites it) |
+| `/etc/environment` | `QTMIR_FOLDABLE_PANELS=1` |
+| `/etc/default/lsc-wrapper.d/60-felix.conf` | `export MIR_SERVER_DISPLAY_CONFIG=sidebyside` |
+
+Next:
+1. Switch panels live on fold/unfold: watch the Hall sensor in qtmir and re-apply the display configuration. `hall_sensor/enable` must stay `1`.
+2. Fix the inner panel's native orientation (see the `focal_-_foldable` qtmir branch: "PlatformScreen: allow overriding native orientation").
+3. Boot splash is off-centre on the inner panel.
+4. Ship qtmir as a proper package instead of an overlay file.

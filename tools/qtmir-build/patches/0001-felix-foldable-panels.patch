@@ -1,0 +1,91 @@
+diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
+--- a/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-11-28 21:19:32.216772536 +0000
++++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-11-28 21:19:32.256779044 +0000
+@@ -24,6 +24,7 @@
+ 
+ #include <qglobal.h>
+ #include <QByteArray>
++#include <QFile>
+ 
+ #define ENV_GRID_UNIT_PX "GRID_UNIT_PX"
+ #define DEFAULT_GRID_UNIT_PX 8
+@@ -45,6 +46,30 @@
+ 
+ } // namespace
+ 
++// Foldables with two built-in panels, e.g. the Pixel Fold: an inner panel
++// (LVDS/DSI) and a cover panel that the Android platform reports as DisplayPort.
++// Enabled with QTMIR_FOLDABLE_PANELS=1. Only one panel is used at a time, picked
++// from the fold state, so the shell never treats the cover panel as an external
++// monitor.
++bool qtmirFoldablePanels()
++{
++    static const bool foldable = qgetenv("QTMIR_FOLDABLE_PANELS") == "1";
++    return foldable;
++}
++
++// true when folded (cover panel in use). QTMIR_FOLD_STATE_PATH names a file that
++// reads "1" when folded; defaults to the Pixel Fold Hall sensor.
++bool qtmirFoldedState()
++{
++    static const QString path = qEnvironmentVariableIsSet("QTMIR_FOLD_STATE_PATH")
++        ? QString::fromLocal8Bit(qgetenv("QTMIR_FOLD_STATE_PATH"))
++        : QStringLiteral("/sys/devices/platform/hall_sensor/state");
++    QFile f(path);
++    if (!f.open(QIODevice::ReadOnly))
++        return false;
++    return f.read(1) == "1";
++}
++
+ struct DisplayConfigurationPolicy::Private
+ {
+     Private()
+@@ -89,6 +114,25 @@
+             }
+         });
+ 
++    if (qtmirFoldablePanels() && phoneDetected && screenCount > 1) {
++        const bool folded = qtmirFoldedState();
++        conf.for_each_output(
++            [&](mg::UserDisplayConfigurationOutput &output)
++            {
++                if (!output.connected)
++                    return;
++                const bool inner = output.type == mg::DisplayConfigurationOutputType::lvds
++                                || output.type == mg::DisplayConfigurationOutputType::dsi;
++                const bool active = folded ? !inner : inner;
++                output.used = active;
++                output.power_mode = active ? mir_power_mode_on : mir_power_mode_off;
++                output.form_factor = mir_form_factor_phone;
++                output.scale = d->m_defaultScale;
++                output.top_left = mir::geometry::Point{0, 0};
++            });
++        return;
++    }
++
+     conf.for_each_output(
+         [&](mg::UserDisplayConfigurationOutput &output)
+         {
+diff -ru a/src/platforms/mirserver/screensmodel.cpp b/src/platforms/mirserver/screensmodel.cpp
+--- a/src/platforms/mirserver/screensmodel.cpp	2026-11-28 21:19:32.216796837 +0000
++++ b/src/platforms/mirserver/screensmodel.cpp	2026-11-28 21:19:32.256800322 +0000
+@@ -40,6 +40,8 @@
+ 
+ namespace mg = mir::graphics;
+ 
++namespace qtmir { bool qtmirFoldablePanels(); }
++
+ #define DEBUG_MSG qCDebug(QTMIR_SCREENS).nospace() << "ScreensModel[" << this <<"]::" << __func__
+ 
+ ScreensModel::ScreensModel(QObject *parent)
+@@ -128,7 +130,9 @@
+ 
+     displayConfig->for_each_output(
+         [this, &oldScreenList, &newScreenList, &windowMoveList](const mg::DisplayConfigurationOutput &output) {
+-            if (output.connected) {
++            // On foldables only the panel in use is exposed to the shell; the other
++            // one is treated as if it were unplugged.
++            if (output.connected && (output.used || !qtmir::qtmirFoldablePanels())) {
+                 PlatformScreen *screen = findScreenWithId(oldScreenList, output.id);
+                 if (screen) { // we've already set up this display before
+ 

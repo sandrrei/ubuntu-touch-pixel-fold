@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟢 Phase 3 — **Ubuntu Touch 24.04 boots to the Lomiri UI** on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. Now working on fold support (Phase 4). No public images yet.
+> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 runs Lomiri on one panel at a time** (inner when open, cover when closed) on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. Next: live switching on fold/unfold. No public images yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -58,6 +58,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ### Phase 3 — Graphical session
 - [x] Lomiri running (both panels detected)
+- [x] Normal phone/tablet shell with on-screen keyboard (patched qtmir, one panel at a time)
 - [x] Touch input (inner panel needs a calibration matrix, done)
 - [ ] Wi-Fi (hardware detected, connection not tested yet)
 - [ ] Audio
@@ -65,7 +66,8 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ### Phase 4 — Foldable support (core goal)
 - [x] Read the fold state (Hall sensor, `/sys/devices/platform/hall_sensor/state`)
-- [ ] Switch between cover and inner display on fold/unfold
+- [x] Pick the cover or inner display from the fold state at session start (qtmir patch)
+- [ ] Switch between cover and inner display live on fold/unfold
 - [ ] Tablet / convergence layout on the inner display
 - [ ] Correct scaling (grid units) per display
 - [ ] **Milestone:** seamless fold/unfold demo
@@ -86,9 +88,9 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 |---|---|
 | Boot | ✅ |
 | SSH over USB | ✅ |
-| Display (cover) | 🟡 (treated as an external monitor) |
-| Display (inner) | 🟡 (works, virtual touchpad mode) |
-| Fold/unfold switching | ❌ |
+| Display (cover) | ✅ (used when closed) |
+| Display (inner) | 🟡 (used when open; orientation 90° off) |
+| Fold/unfold switching | 🟡 (at session start only) |
 | Touch | ✅ (both panels) |
 | Wi-Fi | 🟡 (detected, not tested) |
 | Bluetooth | ❌ |
@@ -222,6 +224,10 @@ Kernel config gaps, kernel cmdline, HALs and fold sensors on the Android 16 base
 ### 2026-11-28 — First boot of Ubuntu Touch on the Pixel Fold ✅
 
 The [google-felix](https://github.com/sandrrei/google-felix) device repo builds the kernel (6.1 GKI, UBports Halium patches, felix/GS201 modules), the boot images and the rootfs. Ubuntu Touch 24.04 boots to the Lomiri setup wizard and home screen, with touch, on-screen keyboard and SSH over USB. Issues found and fixed on the way are in [docs/08-first-boot.md](docs/08-first-boot.md). Next: show the shell on the right panel on fold/unfold.
+
+### 2026-11-28 — One panel at a time with a qtmir patch ✅
+
+Lomiri treated the cover panel as an external monitor (desktop shell on the cover, touchpad on the inner panel, no on-screen keyboard). A small [qtmir patch](tools/qtmir-build/patches/0001-felix-foldable-panels.patch), built in an arm64 container ([tools/qtmir-build/](tools/qtmir-build/)), now uses only the panel chosen by the Hall sensor, so Lomiri runs its normal shell with the keyboard: on the inner panel when open, on the cover when closed. The system compositor lays the panels out side by side so the unused one stays dark. Also found: after a compositor crash, the Android hwcomposer service must be restarted. Details in [docs/08-first-boot.md](docs/08-first-boot.md#the-qtmir-patch--working-). Next: switch panels live on fold/unfold.
 
 ---
 
