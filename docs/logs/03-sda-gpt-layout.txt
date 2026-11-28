@@ -1,0 +1,37 @@
+# Pixel Fold (felix) - UFS LUN sda (/dev/block/by-name/sda) GPT layout
+# Source: first/last 1 MiB of sda, stock Android 17 CP4A.261105.040.A1, 2026-11-27
+# Disk: 255739297792 bytes, 4096-byte sectors, 62436352 LBAs
+# Primary header LBA 1, backup header LBA 62436351, usable LBAs 6-62436346, 31 entries x 128 bytes
+# Primary and backup GPT: header and entry CRCs valid, entries identical
+  #  name                   first LBA   last LBA          size
+  1  persist                        6      16389       64.0 MiB
+  2  klog                       16390      20485       16.0 MiB
+  3  misc                       20486      20741        1.0 MiB
+  4  frp                        20742      20869        0.5 MiB
+  5  efs                        20870      37253       64.0 MiB
+  6  efs_backup                 37254      53637       64.0 MiB
+  7  modem_userdata             53638      70021       64.0 MiB
+  8  metadata                   70022      86405       64.0 MiB
+  9  fips                       86406      86917        2.0 MiB
+ 10  boot_a                     86918     103301       64.0 MiB
+ 11  init_boot_a               103302     105349        8.0 MiB
+ 12  vendor_boot_a             105350     121733       64.0 MiB
+ 13  vendor_kernel_boot_a      121734     138117       64.0 MiB
+ 14  dtbo_a                    138118     142213       16.0 MiB
+ 15  vbmeta_a                  142214     142229        0.1 MiB
+ 16  vbmeta_system_a           142230     142245        0.1 MiB
+ 17  vbmeta_vendor_a           142246     142261        0.1 MiB
+ 18  pvmfw_a                   142262     142517        1.0 MiB
+ 19  modem_a                   142518     193717      200.0 MiB
+ 20  boot_b                    193718     210101       64.0 MiB
+ 21  init_boot_b               210102     212149        8.0 MiB
+ 22  vendor_boot_b             212150     228533       64.0 MiB
+ 23  vendor_kernel_boot_b      228534     244917       64.0 MiB
+ 24  dtbo_b                    244918     249013       16.0 MiB
+ 25  vbmeta_b                  249014     249029        0.1 MiB
+ 26  vbmeta_system_b           249030     249045        0.1 MiB
+ 27  vbmeta_vendor_b           249046     249061        0.1 MiB
+ 28  pvmfw_b                   249062     249317        1.0 MiB
+ 29  modem_b                   249318     300517      200.0 MiB
+ 30  super                     300518    2383333     8136.0 MiB
+ 31  userdata                 2383334   62436346   234582.1 MiB

@@ -1,0 +1,213 @@
+# Ubuntu Touch for Google Pixel Fold (felix)
+
+> **Status:** 🟡 Phase 1 — Android 14 base confirmed on the device (Halium 14 target). Next: hardware check on Android 14, then kernel build. No images available yet.
+
+An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
+
+Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
+
+---
+
+## Why the Pixel Fold?
+
+- **Unlockable bootloader** on non-carrier units, with official [LineageOS support](https://wiki.lineageos.org/devices/felix/) — a solid source for kernel and device trees.
+- **Google Tensor G2 (GS201)** — the same SoC as the Pixel 7 / 7 Pro, so kernel and driver work can be shared with other Tensor ports.
+- **Two displays** (5.8" cover, 7.6" inner) — a natural fit for Lomiri's convergence model: phone layout when folded, tablet layout when unfolded.
+- No foldable currently has a usable Ubuntu Touch port.
+
+## Device
+
+| | |
+|---|---|
+| Device | Google Pixel Fold (2023) |
+| Codename | `felix` |
+| SoC | Google Tensor G2 (GS201) |
+| RAM | 12 GB LPDDR5 |
+| Displays | 5.8" 1080×2092 OLED (cover), 7.6" 2208×1840 foldable OLED (inner) |
+| Launch Android | 13 |
+| SIM | Nano SIM + eSIM |
+
+> ⚠️ Carrier-locked units (e.g. Verizon) usually have a permanently locked bootloader. Make sure **OEM unlocking** can be enabled before buying.
+
+---
+
+## Roadmap
+
+### Phase 0 — Preparation
+- [ ] Contact the UBports porting community (Telegram / forum) and check the status of other Tensor GS201 ports (Pixel 7 / 7 Pro)
+- [x] Decide the Halium version to target → **Halium 14 on Android 14 vendor** (see [docs/02-android-halium-base.md](docs/02-android-halium-base.md))
+- [ ] Set up the build host (Ubuntu, ~300 GB free disk, plenty of RAM)
+- [ ] Create the repositories (device tree, kernel, build scripts) and CI
+
+### Phase 1 — Base device
+- [x] Unlock the bootloader
+- [ ] Install LineageOS (`felix`) to validate hardware
+- [x] Pick the Android base version → Android 14 (last felix A14 factory image)
+- [x] Full backup of all partitions + device info snapshot (procedure: [docs/03-backup-procedure.md](docs/03-backup-procedure.md), scripts in [scripts/](scripts/))
+- [x] Re-capture `fastboot getvar all` in unlocked state ([docs/logs/02-fastboot-getvar-unlocked.txt](docs/logs/02-fastboot-getvar-unlocked.txt): only `unlocked:yes` changed; bootloader, baseband and anti-rollback counters unchanged)
+- [x] **Go/no-go:** flash Android 14 factory image *without* `bootloader`/`radio` and confirm it boots on the Android 17 bootloader ✅
+- [x] Collect `dmesg`, partition layout and vendor blob list → analysis in [docs/04-device-analysis.md](docs/04-device-analysis.md)
+
+### Phase 2 — First boot
+- [ ] Build the Halium-patched kernel (reuse GS201 work where possible)
+- [ ] Build `halium-boot.img` / prepare the Halium GSI
+- [ ] Boot the Ubuntu Touch rootfs
+- [ ] **Milestone:** SSH over USB into Ubuntu Touch
+
+### Phase 3 — Graphical session
+- [ ] Lomiri running on one display
+- [ ] Touch input
+- [ ] Wi-Fi
+- [ ] Audio
+- [ ] **Milestone:** first public demo video
+
+### Phase 4 — Foldable support (core goal)
+- [ ] Read the hinge-angle / fold-state sensor
+- [ ] Switch between cover and inner display on fold/unfold
+- [ ] Tablet / convergence layout on the inner display
+- [ ] Correct scaling (grid units) per display
+- [ ] **Milestone:** seamless fold/unfold demo
+
+### Phase 5 — Daily driver & release
+- [ ] Cellular: calls, SMS, mobile data, VoLTE
+- [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
+- [ ] Cameras, GPS, Bluetooth, fingerprint, battery/charging
+- [ ] Waydroid
+- [ ] UBports Installer support and OTA updates
+- [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
+
+---
+
+## Hardware support matrix
+
+| Feature | Status |
+|---|---|
+| Boot | ❌ |
+| SSH over USB | ❌ |
+| Display (cover) | ❌ |
+| Display (inner) | ❌ |
+| Fold/unfold switching | ❌ |
+| Touch | ❌ |
+| Wi-Fi | ❌ |
+| Bluetooth | ❌ |
+| Audio | ❌ |
+| Calls / SMS | ❌ |
+| Mobile data | ❌ |
+| eSIM | ❌ |
+| Cameras | ❌ |
+| GPS | ❌ |
+| Fingerprint | ❌ |
+| Waydroid | ❌ |
+
+Legend: ✅ working · 🟡 partial · ❌ not working / not tested
+
+---
+
+## Progress log
+
+### 2026-11-27 — Device acquired, stock firmware recorded
+
+Test unit: Pixel Fold G9FPL, 256 GB, bootloader still locked, OEM unlocking available.
+
+| Property | Value |
+|---|---|
+| `ro.product.device` | `felix` |
+| `ro.build.version.release` | 17 |
+| `ro.build.id` | `CP4A.261105.040.A1` |
+| `ro.build.version.security_patch` | 2026-11-05 |
+| `ro.boot.flash.locked` | 1 (locked) |
+| `ro.boot.hardware.revision` | MP1.0 |
+
+![Stock device info via adb](docs/images/01-stock-device-info.png)
+
+Bootloader (`fastboot getvar all`, full log in [docs/logs/01-fastboot-getvar-stock.txt](docs/logs/01-fastboot-getvar-stock.txt), serials redacted):
+
+| Variable | Value |
+|---|---|
+| `version-bootloader` | `felix-17.0-16466937` |
+| `version-baseband` | `g5300q-260818-261007-B-16536936` |
+| `ap-ar-ns` / `ap-ar-s` | 2 / 2 (anti-rollback counters) |
+| `gsa-fw-ar` | 2 |
+| `unlocked` | no |
+| `current-slot` | a |
+| Storage | 256 GB UFS 3.1 (Kioxia) |
+| RAM | 12 GB LPDDR5 (Micron) |
+
+Fastboot screen confirms **Device state: locked (unlockable)**:
+
+![Fastboot mode, locked (unlockable)](docs/images/02-fastboot-locked-unlockable.jpg)
+
+**Open question:** the device ships Android 17, while the newest Halium release targets an older Android version. Anti-rollback status for felix must be confirmed before any downgrade is attempted.
+
+---
+
+### 2026-11-27 — Bootloader unlocked
+
+```console
+$ fastboot flashing unlock
+OKAY [  0.041s]
+$ fastboot getvar unlocked
+unlocked: yes
+```
+
+![Fastboot mode, unlocked](docs/images/03-fastboot-unlocked.jpg)
+
+Stock Android 17 firmware kept on the device for now. Next: decide the Android/Halium base and test whether felix can be downgraded.
+
+---
+
+### 2026-11-27 — Android / Halium base decided
+
+**Decision:** target **Halium 14**, running on the vendor side of the **last Android 14 felix factory image**, with the device tree and kernel taken from **LineageOS 21** (Android 14).
+
+- Halium 14 is the newest Halium supported by UBports; it maps to VNDK 34 (Android 14). Android 15+ dropped VNDK, so the stock Android 17 vendor cannot be used.
+- The kernel will be **5.10** (Android 14 era). Felix moved to 6.1 only with Android 15 QPR2 (March 2025); a 6.1 move can be evaluated later.
+- **Anti-rollback:** `ap-ar-ns`/`ap-ar-s`/`gsa-fw-ar` = 2. The Android 17 bootloader and radio are kept — **never flash an older `bootloader-felix-*.img`**.
+
+Open risk: it is not yet confirmed that the Android 17 bootloader boots Android 14 vendor/kernel images. This is the next go/no-go test. Full reasoning in [docs/02-android-halium-base.md](docs/02-android-halium-base.md).
+
+### 2026-11-27 — Full backup of the stock device
+
+Rooted stock Android 17 temporarily with **Magisk 31.1** (patched `init_boot_a` only) and dumped the device over `adb` with [scripts/backup-partitions.sh](scripts/backup-partitions.sh) and [scripts/collect-device-info.sh](scripts/collect-device-info.sh). Images and logs stay private (they contain IMEI, MACs and calibration data).
+
+- 57 partition images, each verified against the device (size + SHA-256), both slots, including `super` (8.5 GB), `efs`, `persist`, `modem_userdata`, `mfg_data`.
+- Device info snapshot: kernel config, live device tree, `lshal`, VINTF, vendor file lists, display / fold-state / sensor dumps, `dmesg`, `logcat`.
+
+Findings:
+- `fastboot fetch` is refused on felix (*Fetching restricted partition*).
+- Magisk 31.1 has no superuser prompt anymore; `adb shell` root must be granted beforehand in the **Superuser** tab.
+- `/dev/block/by-name` also exposes the whole UFS LUNs: `sda` (~256 GB, contains `userdata`), `sdb`/`sdc` (32 MiB), `sdd` (4 MiB). The `sda` GPT (31 partitions, 4 KiB sectors) is in [docs/logs/03-sda-gpt-layout.txt](docs/logs/03-sda-gpt-layout.txt).
+
+### 2026-11-28 — Android 14 boots on the Android 17 bootloader ✅
+
+Flashed the last Android 14 factory image for felix (`AP2A.240905.003`) partition by partition, **without** the bootloader, radio or the bootloader pieces in the image zip. Bootloader stays `felix-17.0`, baseband stays the Android 17 one.
+
+- fastbootd (Android 14 kernel) starts → the Android 17 bootloader accepts the Android 14 boot chain.
+- Android 14 boots; both IMEIs and the EID are reported → modem and `efs` intact.
+
+The Halium 14 / Android 14 base is confirmed. Exact commands in [docs/02-android-halium-base.md](docs/02-android-halium-base.md).
+
+---
+
+## Building
+
+Build instructions will be added once the first boot is achieved (Phase 2).
+
+## Contributing
+
+Testers, porters and anyone with a Pixel Fold are welcome.
+
+- Open an issue to report progress, bugs or findings
+- Join the UBports porting channels on Telegram
+- Please share logs (`dmesg`, `journalctl`, `logcat` from Halium) with any bug report
+
+## References
+
+- [UBports porting guide](https://docs.ubports.com/en/latest/porting/introduction/Intro.html)
+- [Halium](https://halium.org)
+- [LineageOS — Pixel Fold (felix)](https://wiki.lineageos.org/devices/felix/)
+- [UBports forum](https://forums.ubports.com)
+
+## License
+
+To be defined (kernel and Android-derived components keep their original licenses).
