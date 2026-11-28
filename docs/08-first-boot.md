@@ -150,6 +150,10 @@ Inner panel orientation (fixed ✅). The inner panel scans out in portrait (1840
 - **Working:** keep `PrimaryOrientation: Portrait` and rotate the accelerometer readings for the inner panel by 270°: `QTMIR_INNER_SENSOR_ROTATION=270`, added by [`0002-native-orientation.patch`](../tools/qtmir-build/patches/0002-native-orientation.patch) (which also carries TheKit's `NATIVE_ORIENTATION` backport, unused on felix). The UI is upright and full screen when held normally, and follows rotation.
 - Cover panel rotation: qtmir only enables the orientation sensor for internal (LVDS/eDP/DSI) outputs, and the cover is reported as DisplayPort, so it never rotated. With `QTMIR_FOLDABLE_PANELS=1` the patch enables it for the cover too. Portrait was right but both landscape directions were upside down: the cover faces away from the accelerometer's reference, so left and right are mirrored. `QTMIR_COVER_SENSOR_MIRROR=1` swaps them; the cover now rotates correctly in all four directions.
 
+![Inner panel upright, landscape and portrait](images/11-inner-panel-upright.jpg)
+
+![Inner panel after login: home screen with the launcher](images/12-inner-panel-home.jpg)
+
 Other findings:
 - After a manual lightdm restart, `maliit-server` starts before Lomiri's socket exists, fails 11 times and systemd gives up, so there is no keyboard. Fixed with a user-unit drop-in (`StartLimitIntervalSec=0`, `RestartSec=2`).
 - With Lomiri running on one panel, folding or unfolding the phone leaves the other panel showing stale content, and a Lomiri crash then also takes down the system compositor. Live switching is the next step.

@@ -242,6 +242,10 @@ With the phone folded, Lomiri runs on the cover panel only: lock screen, passwor
 
 The inner panel scans out in portrait while the accelerometer works in the landscape-held frame, so the UI was 90° off. A small addition to the qtmir orientation patch rotates the sensor readings for the inner panel (`QTMIR_INNER_SENSOR_ROTATION=270`). The cover panel now also follows the accelerometer (its left/right are mirrored relative to the sensor, `QTMIR_COVER_SENSOR_MIRROR=1`). Both panels show Lomiri upright and rotate correctly. Next: switch panels live on fold/unfold.
 
+![Inner panel upright: landscape (hinge vertical) and portrait](docs/images/11-inner-panel-upright.jpg)
+
+![Inner panel after login: home screen with the launcher, landscape and portrait](docs/images/12-inner-panel-home.jpg)
+
 ---
 
 ## Building
