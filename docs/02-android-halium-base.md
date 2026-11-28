@@ -10,7 +10,7 @@
 | Halium | **14** (`deviceinfo_halium_version="14"`) |
 | Android vendor base | Last **Android 14** felix factory image |
 | Device tree / kernel source | **LineageOS 21** (Android 14) for felix |
-| Kernel | **5.10** (Android 14 era GKI) |
+| Kernel | **5.10** (GKI `android13-5.10`, confirmed `5.10.198` on device) |
 | Bootloader / radio | **Keep stock Android 17** (`felix-17.0-16466937`, `g5300q-260818-261007-B-16536936`) |
 | Ubuntu Touch | 24.04-1.x |
 
@@ -86,6 +86,8 @@ Not flashed: `bootloader-*.img`, `radio-*.img`, and the bootloader pieces inside
 Result:
 - fastbootd (Android 14 kernel + recovery ramdisk) starts on the Android 17 bootloader.
 - Android 14 boots to setup; About phone shows Android 14, both IMEIs and the EID → `efs` and modem intact, Android 17 modem firmware works with the Android 14 vendor.
+- Both displays + both touchscreens and Wi-Fi work.
+- Kernel `5.10.198-android13-4-00050-g12f3388846c3-ab11920634` (GKI `android13-5.10`), baseband `g5300q-260818-261007-B-16536936`.
 
 ## Fallbacks if the test fails
 

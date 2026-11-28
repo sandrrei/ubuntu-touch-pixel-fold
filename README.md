@@ -205,6 +205,10 @@ Built the felix kernel from Google's source (`android-gs-felix-5.10-android14-qp
 
 Added the Halium options (`SYSVIPC`, namespaces, `DEVTMPFS`, `VT`, `FHANDLE`, `AUTOFS`, `SQUASHFS`, …) to **both** the GKI kernel and the device kernel through [kernel/halium.build.config](kernel/halium.build.config). Android 14 still boots on it; `/proc/sysvipc` exists and `devtmpfs` is available. Details in [docs/05-kernel-build.md](docs/05-kernel-build.md).
 
+### 2026-11-28 — UBports kernel patches working on felix ✅
+
+Applied UBports' GKI 5.10 Halium patches (AppArmor, binder, Bluetooth, Mali `find_get_pid` quirk) — see [kernel/patches/](kernel/patches/). Two needed small adaptations for felix's 5.10.198. The Mali quirk is active on the device (`gki_quirks: hooking find_get_pid symbol for mali_kbase module`). The binder patch is Halium-only: with it, stock Android hangs before the boot animation, as expected. Details in [docs/05-kernel-build.md](docs/05-kernel-build.md).
+
 ---
 
 ## Building
