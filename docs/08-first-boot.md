@@ -84,4 +84,16 @@ So the cover panel is treated as an external monitor. The cover shows the deskto
 Tried:
 - `lomiri-system-compositor --display-config=single`: accepted, but only by the system compositor. Lomiri still sees both outputs.
 - `MIR_SERVER_DISPLAY_CONFIG=single` for Lomiri: Lomiri aborts with `unrecognised option` and lightdm loops, giving a black screen. **Do not use.**
-- Patched `ShellScreen.qml` / `OrientedShell.qml`: shell on screen 0 only, cover blank, no desktop override. Lomiri did not start (black screen). The error has not been read yet. Next step: read it, fix it, then drive the active panel from the Hall sensor.
+- Patched `ShellScreen.qml` / `OrientedShell.qml` (shell on screen 0 only, cover blank, no desktop override, OSK not tied to `Screens.count`):
+  - Lomiri runs, and the inner panel shows the normal lock screen. Touch works and the indicator panel pulls down.
+  - The on-screen keyboard never appears, even with `gsettings set com.lomiri.Shell always-show-osk true` and a clean boot. `maliit-server` reports a zero-width surface (`keyboard is reporting <x y w h>: < 0 -20 0 20 >`; when it worked in touchpad mode it was `< 0 1504 1840 0 >`), and tapping a text field logs nothing.
+  - After the display times out, the power key does not turn it back on.
+  - Likely cause: Lomiri still creates two screen windows, and the OSK surface ends up tied to the blank cover window.
+  - Reverted to the stock QML. The patched files are kept for reference (`~/qml-felix/` on the device).
+  - The earlier "black screen" with the patch was only the display timing out. The old logind settings then powered the phone off on the power key.
+
+Conclusion: hiding the second panel in QML is not enough, because Lomiri itself has to see a single output. Next step: look at how qtmir's `ScreensModel` decides which outputs are "used", and find a clean way to mark the inactive panel unused from the Hall sensor state. Also check whether other dual-display Ubuntu Touch ports already solved this.
+
+Also seen:
+- The UI follows the accelerometer, but on the inner panel it is off by 90°. The inner panel is mounted rotated relative to the sensor axes, so the orientations need remapping in `felix.yaml`.
+- After a normal reboot with the stock QML, both panels show an image again.
