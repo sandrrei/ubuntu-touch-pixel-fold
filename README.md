@@ -34,7 +34,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 ## Roadmap
 
 ### Phase 0 — Preparation
-- [ ] Contact the UBports porting community (Telegram / forum) and check the status of other Tensor GS201 ports (Pixel 7 / 7 Pro)
+- [x] Contact the UBports porting community → [forum topic](https://forums.ubports.com/topic/12812/porting-google-pixel-fold-felix-halium-14-on-an-android-14-qpr3-vendor-without-vndk) (no other Tensor GS201 port found)
 - [x] Decide the Halium version to target → **Halium 14 on Android 14 vendor** (see [docs/02-android-halium-base.md](docs/02-android-halium-base.md))
 - [ ] Set up the build host (Ubuntu, ~300 GB free disk, plenty of RAM)
 - [ ] Create the repositories (device tree, kernel, build scripts) and CI
@@ -204,6 +204,8 @@ Build instructions will be added once the first boot is achieved (Phase 2).
 ## Contributing
 
 Testers, porters and anyone with a Pixel Fold are welcome.
+
+Discussion: [UBports forum — Pixel Fold (felix) porting topic](https://forums.ubports.com/topic/12812/porting-google-pixel-fold-felix-halium-14-on-an-android-14-qpr3-vendor-without-vndk)
 
 - Open an issue to report progress, bugs or findings
 - Join the UBports porting channels on Telegram
