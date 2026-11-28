@@ -1,0 +1,32 @@
+# Halium / Ubuntu Touch kernel options for the Pixel Fold (felix), GKI android13-5.10.
+# Applied to BOTH the GKI kernel (aosp/) and the device kernel (private/gs-google/)
+# through halium.build.config, so the vendor modules see the same structures.
+
+# Minimum list from the UBports porting guide (standalone kernel method)
+CONFIG_FHANDLE=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_NET_NS=y
+CONFIG_PID_NS=y
+CONFIG_USER_NS=y
+CONFIG_UTS_NS=y
+CONFIG_VT=y
+
+# Missing on felix stock, needed by systemd / LXC (see docs/04-device-analysis.md)
+CONFIG_POSIX_MQUEUE=y
+CONFIG_DEVTMPFS=y
+CONFIG_AUTOFS_FS=y
+CONFIG_TMPFS_POSIX_ACL=y
+CONFIG_TMPFS_XATTR=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CGROUP_PIDS=y
+CONFIG_SQUASHFS=y
+
+# USB networking for SSH during bring-up (NCM is already enabled on stock)
+CONFIG_USB_CONFIGFS_RNDIS=y
+
+# UBports docs: GKI 5.4/5.10 devices should disable this for working USB in recovery
+# CONFIG_USB_DUMMY_HCD is not set
+
+# Not yet: AppArmor (needs the UBports kernel patches and an LSM order change),
+# binder txn_security_ctx patch. Separate step.
