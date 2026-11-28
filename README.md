@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟡 Phase 2 — switching the base to **Halium 16 / Android 16 / kernel 6.1**, following UBports' Pixel 9 port. Kernel pipeline proven on the Android 14 base. No images available yet.
+> **Status:** 🟢 Phase 3 — **Ubuntu Touch 24.04 boots to the Lomiri UI** on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. Now working on fold support (Phase 4). No public images yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -51,20 +51,20 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Collect `dmesg`, partition layout and vendor blob list → analysis in [docs/04-device-analysis.md](docs/04-device-analysis.md)
 
 ### Phase 2 — First boot
-- [ ] Build the Halium-patched kernel (reuse GS201 work where possible)
-- [ ] Build `halium-boot.img` / prepare the Halium GSI
-- [ ] Boot the Ubuntu Touch rootfs
-- [ ] **Milestone:** SSH over USB into Ubuntu Touch
+- [x] Build the Halium-patched kernel (UBports `android14-6.1-halium` + GS201/felix trees)
+- [x] Build the boot images and the Halium 16 system image ([google-felix](https://github.com/sandrrei/google-felix))
+- [x] Boot the Ubuntu Touch rootfs
+- [x] **Milestone:** SSH over USB into Ubuntu Touch ✅
 
 ### Phase 3 — Graphical session
-- [ ] Lomiri running on one display
-- [ ] Touch input
-- [ ] Wi-Fi
+- [x] Lomiri running (both panels detected)
+- [x] Touch input (inner panel needs a calibration matrix, done)
+- [ ] Wi-Fi (hardware detected, connection not tested yet)
 - [ ] Audio
 - [ ] **Milestone:** first public demo video
 
 ### Phase 4 — Foldable support (core goal)
-- [ ] Read the hinge-angle / fold-state sensor
+- [x] Read the fold state (Hall sensor, `/sys/devices/platform/hall_sensor/state`)
 - [ ] Switch between cover and inner display on fold/unfold
 - [ ] Tablet / convergence layout on the inner display
 - [ ] Correct scaling (grid units) per display
@@ -84,13 +84,13 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 | Feature | Status |
 |---|---|
-| Boot | ❌ |
-| SSH over USB | ❌ |
-| Display (cover) | ❌ |
-| Display (inner) | ❌ |
+| Boot | ✅ |
+| SSH over USB | ✅ |
+| Display (cover) | 🟡 (treated as an external monitor) |
+| Display (inner) | 🟡 (works, virtual touchpad mode) |
 | Fold/unfold switching | ❌ |
-| Touch | ❌ |
-| Wi-Fi | ❌ |
+| Touch | ✅ (both panels) |
+| Wi-Fi | 🟡 (detected, not tested) |
 | Bluetooth | ❌ |
 | Audio | ❌ |
 | Calls / SMS | ❌ |
@@ -219,11 +219,15 @@ Android 16 (`CP1A.260505.005`) flashed the same bootloader-free way and boots: b
 
 Kernel config gaps, kernel cmdline, HALs and fold sensors on the Android 16 base are compared with UBports' Pixel 9 port in [docs/07-android16-analysis.md](docs/07-android16-analysis.md). The `vendor_kernel_boot` module list (199 modules, GS201-specific) and the bootconfig are in [device/](device/), ready for the felix device repo.
 
+### 2026-11-28 — First boot of Ubuntu Touch on the Pixel Fold ✅
+
+The [google-felix](https://github.com/sandrrei/google-felix) device repo builds the kernel (6.1 GKI, UBports Halium patches, felix/GS201 modules), the boot images and the rootfs. Ubuntu Touch 24.04 boots to the Lomiri setup wizard and home screen, with touch, on-screen keyboard and SSH over USB. Issues found and fixed on the way are in [docs/08-first-boot.md](docs/08-first-boot.md). Next: show the shell on the right panel on fold/unfold.
+
 ---
 
 ## Building
 
-Build instructions will be added once the first boot is achieved (Phase 2).
+The device adaptation and build instructions live in [google-felix](https://github.com/sandrrei/google-felix) (`./build.sh -b workdir`, then `prepare-fake-ota.sh` / `system-image-from-ota.sh`).
 
 ## Contributing
 
