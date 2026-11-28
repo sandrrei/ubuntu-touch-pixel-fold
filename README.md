@@ -213,6 +213,12 @@ Applied UBports' GKI 5.10 Halium patches (AppArmor, binder, Bluetooth, Mali `fin
 
 Found UBports' Pixel 9 port: Halium 16 on the Android 16 vendor, GKI 6.1, Ubuntu Touch 24.04-2.x — a Tensor Pixel with the same kernel layout as felix. felix will follow it: last Android 16 factory image (same bootloader-free downgrade), Google's felix 6.1 kernel trees on top of UBports' `android14-6.1-halium`. See [docs/06-reference-ports.md](docs/06-reference-ports.md) and the update in [docs/02-android-halium-base.md](docs/02-android-halium-base.md).
 
+Android 16 (`CP1A.260505.005`) flashed the same bootloader-free way and boots: both displays, touch and Wi-Fi work, kernel 6.1, Android 17 bootloader and baseband kept.
+
+### 2026-11-28 — Android 16 analysed, felix module list extracted
+
+Kernel config gaps, kernel cmdline, HALs and fold sensors on the Android 16 base are compared with UBports' Pixel 9 port in [docs/07-android16-analysis.md](docs/07-android16-analysis.md). The `vendor_kernel_boot` module list (199 modules, GS201-specific) and the bootconfig are in [device/](device/), ready for the felix device repo.
+
 ---
 
 ## Building
