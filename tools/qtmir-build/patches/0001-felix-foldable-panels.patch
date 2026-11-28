@@ -1,15 +1,38 @@
+felix: foldable panels - use one built-in panel at a time
+
+Foldables with two built-in panels (Pixel Fold: inner LVDS panel, cover panel
+reported as DisplayPort). With QTMIR_FOLDABLE_PANELS=1, only the panel that
+matches the fold state is used: the inner panel when open, the cover panel
+when folded. The unused panel is not exposed to the shell, so Lomiri sees one
+screen and runs its normal phone/tablet shell.
+
+Fold state: SW_LID of the input device named QTMIR_FOLD_INPUT_NAME (default
+"hall effect sensor"), falling back to QTMIR_FOLD_STATE_PATH (default
+/sys/devices/platform/hall_sensor/state, folded when it reads
+QTMIR_FOLD_STATE_CLOSED, default "0"). The value read is logged as
+"qtmir.fold: ...".
+
+Against qtmir ubports/24.04-2.x (59ab057).
+---
 diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
---- a/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-11-28 21:19:32.216772536 +0000
-+++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-11-28 21:19:32.256779044 +0000
-@@ -24,6 +24,7 @@
+--- a/src/platforms/mirserver/displayconfigurationpolicy.cpp
++++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp
+@@ -24,6 +24,14 @@
  
  #include <qglobal.h>
  #include <QByteArray>
++#include <QDebug>
 +#include <QFile>
++
++// fold state (evdev lid switch)
++#include <fcntl.h>
++#include <sys/ioctl.h>
++#include <unistd.h>
++#include <linux/input.h>
  
  #define ENV_GRID_UNIT_PX "GRID_UNIT_PX"
  #define DEFAULT_GRID_UNIT_PX 8
-@@ -45,6 +46,30 @@
+@@ -45,6 +53,79 @@
  
  } // namespace
  
@@ -24,41 +47,107 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
 +    return foldable;
 +}
 +
-+// true when folded (cover panel in use). QTMIR_FOLD_STATE_PATH names a file that
-+// reads "1" when folded; defaults to the Pixel Fold Hall sensor.
-+bool qtmirFoldedState()
++namespace
++{
++
++// Reads SW_LID from the input device named QTMIR_FOLD_INPUT_NAME
++// (default "hall effect sensor"). SW_LID = 1 means folded.
++bool readLidSwitch(bool &folded)
++{
++    static const QByteArray wanted = qEnvironmentVariableIsSet("QTMIR_FOLD_INPUT_NAME")
++        ? qgetenv("QTMIR_FOLD_INPUT_NAME") : QByteArrayLiteral("hall effect sensor");
++    for (int i = 0; i < 32; i++) {
++        const QByteArray dev = "/dev/input/event" + QByteArray::number(i);
++        const int fd = ::open(dev.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++        if (fd < 0)
++            continue;
++        char name[256] = {0};
++        if (::ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && wanted == name) {
++            unsigned char sw[(SW_MAX + 7) / 8] = {0};
++            const bool ok = ::ioctl(fd, EVIOCGSW(sizeof(sw)), sw) >= 0;
++            ::close(fd);
++            if (ok) {
++                folded = sw[SW_LID / 8] & (1 << (SW_LID % 8));
++                qInfo().nospace() << "qtmir.fold: " << dev << " SW_LID=" << folded;
++                return true;
++            }
++            return false;
++        }
++        ::close(fd);
++    }
++    return false;
++}
++
++// Fallback: a sysfs file. QTMIR_FOLD_STATE_PATH (default the Pixel Fold Hall
++// sensor) reads QTMIR_FOLD_STATE_CLOSED (default "0") when folded. The Pixel
++// Fold hall_sensor only reports a valid state while "enable" is 1.
++bool readStateFile(bool &folded)
 +{
 +    static const QString path = qEnvironmentVariableIsSet("QTMIR_FOLD_STATE_PATH")
 +        ? QString::fromLocal8Bit(qgetenv("QTMIR_FOLD_STATE_PATH"))
 +        : QStringLiteral("/sys/devices/platform/hall_sensor/state");
++    static const QByteArray closedValue = qEnvironmentVariableIsSet("QTMIR_FOLD_STATE_CLOSED")
++        ? qgetenv("QTMIR_FOLD_STATE_CLOSED") : QByteArrayLiteral("0");
 +    QFile f(path);
 +    if (!f.open(QIODevice::ReadOnly))
 +        return false;
-+    return f.read(1) == "1";
++    const QByteArray value = f.readAll().trimmed();
++    folded = value == closedValue;
++    qInfo().nospace() << "qtmir.fold: " << path << " = " << value << ", folded=" << folded;
++    return true;
++}
++
++} // namespace
++
++// true when folded (cover panel in use). Unknown state = unfolded.
++bool qtmirFoldedState()
++{
++    bool folded = false;
++    if (readLidSwitch(folded) || readStateFile(folded))
++        return folded;
++    qWarning("qtmir.fold: no fold state source found, assuming unfolded");
++    return false;
 +}
 +
  struct DisplayConfigurationPolicy::Private
  {
      Private()
-@@ -89,6 +114,25 @@
+@@ -89,6 +170,42 @@
              }
          });
  
 +    if (qtmirFoldablePanels() && phoneDetected && screenCount > 1) {
 +        const bool folded = qtmirFoldedState();
++        auto isInner = [](mg::DisplayConfigurationOutputType type) {
++            return type == mg::DisplayConfigurationOutputType::lvds
++                || type == mg::DisplayConfigurationOutputType::dsi;
++        };
++        // folded: the first connected non-inner output (the cover panel);
++        // unfolded: the first inner panel.
++        bool found = false;
++        mg::DisplayConfigurationOutputId activeId;
++        conf.for_each_output(
++            [&](const mg::DisplayConfigurationOutput &output)
++            {
++                if (!found && output.connected && isInner(output.type) != folded) {
++                    activeId = output.id;
++                    found = true;
++                }
++            });
 +        conf.for_each_output(
 +            [&](mg::UserDisplayConfigurationOutput &output)
 +            {
 +                if (!output.connected)
 +                    return;
-+                const bool inner = output.type == mg::DisplayConfigurationOutputType::lvds
-+                                || output.type == mg::DisplayConfigurationOutputType::dsi;
-+                const bool active = folded ? !inner : inner;
++                const bool active = found ? output.id == activeId : isInner(output.type);
 +                output.used = active;
 +                output.power_mode = active ? mir_power_mode_on : mir_power_mode_off;
 +                output.form_factor = mir_form_factor_phone;
 +                output.scale = d->m_defaultScale;
 +                output.top_left = mir::geometry::Point{0, 0};
++                if (active)
++                    qInfo().nospace() << "qtmir.fold: using output " << output.id.as_value()
++                                      << (folded ? " (cover)" : " (inner)");
 +            });
 +        return;
 +    }
@@ -67,8 +156,8 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
          [&](mg::UserDisplayConfigurationOutput &output)
          {
 diff -ru a/src/platforms/mirserver/screensmodel.cpp b/src/platforms/mirserver/screensmodel.cpp
---- a/src/platforms/mirserver/screensmodel.cpp	2026-11-28 21:19:32.216796837 +0000
-+++ b/src/platforms/mirserver/screensmodel.cpp	2026-11-28 21:19:32.256800322 +0000
+--- a/src/platforms/mirserver/screensmodel.cpp
++++ b/src/platforms/mirserver/screensmodel.cpp
 @@ -40,6 +40,8 @@
  
  namespace mg = mir::graphics;

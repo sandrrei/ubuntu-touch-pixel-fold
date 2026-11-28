@@ -69,6 +69,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Pick the cover or inner display from the fold state at session start (qtmir patch)
 - [ ] Switch between cover and inner display live on fold/unfold
 - [ ] Tablet / convergence layout on the inner display
+- [x] Correct orientation on both panels
 - [ ] Correct scaling (grid units) per display
 - [ ] **Milestone:** seamless fold/unfold demo
 
@@ -89,7 +90,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Boot | ✅ |
 | SSH over USB | ✅ |
 | Display (cover) | ✅ (used when closed) |
-| Display (inner) | 🟡 (used when open; orientation 90° off) |
+| Display (inner) | ✅ (used when open) |
 | Fold/unfold switching | 🟡 (at session start only) |
 | Touch | ✅ (both panels) |
 | Wi-Fi | 🟡 (detected, not tested) |
@@ -228,6 +229,18 @@ The [google-felix](https://github.com/sandrrei/google-felix) device repo builds 
 ### 2026-11-28 — One panel at a time with a qtmir patch ✅
 
 Lomiri treated the cover panel as an external monitor (desktop shell on the cover, touchpad on the inner panel, no on-screen keyboard). A small [qtmir patch](tools/qtmir-build/patches/0001-felix-foldable-panels.patch), built in an arm64 container ([tools/qtmir-build/](tools/qtmir-build/)), now uses only the panel chosen by the Hall sensor, so Lomiri runs its normal shell with the keyboard: on the inner panel when open, on the cover when closed. The system compositor lays the panels out side by side so the unused one stays dark. Also found: after a compositor crash, the Android hwcomposer service must be restarted. Details in [docs/08-first-boot.md](docs/08-first-boot.md#the-qtmir-patch--working-). Next: switch panels live on fold/unfold.
+
+![Lomiri on the inner panel (UI still 90° off)](docs/images/09-inner-panel-lomiri.jpg)
+
+### 2026-11-28 — Cover panel works as a normal phone ✅
+
+With the phone folded, Lomiri runs on the cover panel only: lock screen, password entry with the on-screen keyboard, and the home screen with the launcher. The fold state now comes from the `SW_LID` switch of the Hall sensor input device, and the qtmir log shows the value and the chosen panel (`qtmir.fold: ...`). Details in [docs/08-first-boot.md](docs/08-first-boot.md).
+
+![Cover panel: lock screen, login with on-screen keyboard, home screen](docs/images/10-cover-panel-lomiri.jpg)
+
+### 2026-11-28 — Inner panel upright ✅
+
+The inner panel scans out in portrait while the accelerometer works in the landscape-held frame, so the UI was 90° off. A small addition to the qtmir orientation patch rotates the sensor readings for the inner panel (`QTMIR_INNER_SENSOR_ROTATION=270`). Both panels now show Lomiri upright. Next: switch panels live on fold/unfold.
 
 ---
 

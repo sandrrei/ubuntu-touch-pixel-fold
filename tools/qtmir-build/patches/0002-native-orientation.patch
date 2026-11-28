@@ -1,0 +1,85 @@
+From: TheKit <nekit1000@gmail.com>
+Subject: [PATCH] PlatformScreen: allow overriding native orientation
+
+Backport of qtmir commit 545a218 (branch ubports/focal_-_foldable) to
+ubports/24.04-2.x. Useful in case device logical orientation is different
+from built-in display panel orientation. Read NATIVE_ORIENTATION env
+mentioned at
+https://docs.ubports.com/en/latest/porting/configure_test_fix/Display.html
+
+felix addition (Sandro Rei): QTMIR_INNER_SENSOR_ROTATION=0|90|180|270
+rotates the accelerometer readings for internal displays. The felix inner
+panel scans out in portrait (1840x2208) while the accelerometer reference is
+the landscape-held device, so the shell was 90 degrees off. Overriding the
+native orientation alone does not work there (the shell then gets a portrait
+surface for a landscape layout); keeping NATIVE_ORIENTATION=portrait and
+rotating the readings does. Only internal (LVDS/eDP/DSI) outputs are
+affected, so the cover panel (DisplayPort) is not.
+---
+diff -ru a/src/platforms/mirserver/platformscreen.cpp c/src/platforms/mirserver/platformscreen.cpp
+--- a/src/platforms/mirserver/platformscreen.cpp
++++ b/src/platforms/mirserver/platformscreen.cpp
+@@ -173,6 +173,19 @@
+     // Set the default orientation based on the initial screen dimmensions.
+     m_nativeOrientation = (m_geometry.width() >= m_geometry.height())
+         ? Qt::LandscapeOrientation : Qt::PortraitOrientation;
++
++    // Allow overriding native orientation in case device logical orientation
++    // is different from built-in display panel orientation
++    QByteArray nativeOrientation;
++    if (internalDisplay() && !(nativeOrientation = qgetenv("NATIVE_ORIENTATION")).isEmpty()) {
++        nativeOrientation = nativeOrientation.toLower();
++        if (nativeOrientation == "portrait") {
++            m_nativeOrientation = Qt::PortraitOrientation;
++        } else if (nativeOrientation == "landscape") {
++            m_nativeOrientation = Qt::LandscapeOrientation;
++        }
++    }
++
+     qCDebug(QTMIR_SENSOR_MESSAGES) << "Screen - nativeOrientation is:" << m_nativeOrientation;
+ 
+     // If it's a landscape device (i.e. some tablets), start in landscape, otherwise portrait
+@@ -350,10 +363,31 @@
+     }
+ }
+ 
++// The accelerometer axes may not match the panel (felix inner panel: portrait
++// scanout in a landscape-held device). QTMIR_INNER_SENSOR_ROTATION = 0 | 90 |
++// 180 | 270 rotates the sensor readings for internal displays.
++int PlatformScreen::sensorRotationSteps() const
++{
++    static const int steps = (qEnvironmentVariableIntValue("QTMIR_INNER_SENSOR_ROTATION") / 90) % 4;
++    return internalDisplay() ? steps : 0;
++}
++
+ void PlatformScreen::customEvent(QEvent* event)
+ {
+     OrientationReadingEvent* oReadingEvent = static_cast<OrientationReadingEvent*>(event);
+-    switch (oReadingEvent->m_orientation) {
++    QOrientationReading::Orientation reading = oReadingEvent->m_orientation;
++    if (const int steps = sensorRotationSteps()) {
++        static const QOrientationReading::Orientation cycle[4] = {
++            QOrientationReading::TopUp, QOrientationReading::LeftUp,
++            QOrientationReading::TopDown, QOrientationReading::RightUp };
++        for (int i = 0; i < 4; i++) {
++            if (cycle[i] == reading) {
++                reading = cycle[(i + steps) % 4];
++                break;
++            }
++        }
++    }
++    switch (reading) {
+         case QOrientationReading::LeftUp: {
+             m_currentOrientation = (m_nativeOrientation == Qt::LandscapeOrientation) ?
+                         Qt::InvertedPortraitOrientation : Qt::LandscapeOrientation;
+diff -ru a/src/platforms/mirserver/platformscreen.h c/src/platforms/mirserver/platformscreen.h
+--- a/src/platforms/mirserver/platformscreen.h
++++ b/src/platforms/mirserver/platformscreen.h
+@@ -123,6 +123,7 @@
+ 
+ private:
+     bool internalDisplay() const;
++    int sensorRotationSteps() const;
+ 
+     bool m_used;
+     QRect m_geometry;
