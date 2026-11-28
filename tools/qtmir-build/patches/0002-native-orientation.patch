@@ -15,6 +15,11 @@ native orientation alone does not work there (the shell then gets a portrait
 surface for a landscape layout); keeping NATIVE_ORIENTATION=portrait and
 rotating the readings does. Only internal (LVDS/eDP/DSI) outputs are
 affected, so the cover panel (DisplayPort) is not.
+
+With QTMIR_FOLDABLE_PANELS=1 the cover panel (DisplayPort) also gets the
+orientation sensor, with its own QTMIR_COVER_SENSOR_ROTATION, and
+QTMIR_COVER_SENSOR_MIRROR=1 swaps left and right for it (the felix cover
+faces away from the accelerometer's reference).
 ---
 diff -ru a/src/platforms/mirserver/platformscreen.cpp c/src/platforms/mirserver/platformscreen.cpp
 --- a/src/platforms/mirserver/platformscreen.cpp
@@ -39,17 +44,47 @@ diff -ru a/src/platforms/mirserver/platformscreen.cpp c/src/platforms/mirserver/
      qCDebug(QTMIR_SENSOR_MESSAGES) << "Screen - nativeOrientation is:" << m_nativeOrientation;
  
      // If it's a landscape device (i.e. some tablets), start in landscape, otherwise portrait
-@@ -350,10 +363,31 @@
+@@ -180,7 +193,7 @@
+             ? Qt::LandscapeOrientation : Qt::PortraitOrientation;
+     qCDebug(QTMIR_SENSOR_MESSAGES) << "Screen - initial currentOrientation is:" << m_currentOrientation;
+ 
+-    if (internalDisplay()) { // only enable orientation sensor for device-internal display
++    if (internalDisplay() || foldableCover()) { // only enable orientation sensor for device-internal display
+         QObject::connect(orientationSensor.get(), &OrientationSensor::onOrientationChanged,
+                          this, &PlatformScreen::onOrientationReadingChanged);
+         orientationSensor->enable();
+@@ -350,10 +363,58 @@
      }
  }
  
++// Foldables with two built-in panels (QTMIR_FOLDABLE_PANELS=1): the cover panel
++// is reported as DisplayPort, but it is built in and should follow the
++// accelerometer too.
++bool PlatformScreen::foldableCover() const
++{
++    static const bool foldable = qgetenv("QTMIR_FOLDABLE_PANELS") == "1";
++    return foldable && m_type == qtmir::OutputTypes::DisplayPort;
++}
++
 +// The accelerometer axes may not match the panel (felix inner panel: portrait
-+// scanout in a landscape-held device). QTMIR_INNER_SENSOR_ROTATION = 0 | 90 |
-+// 180 | 270 rotates the sensor readings for internal displays.
++// scanout in a landscape-held device). QTMIR_INNER_SENSOR_ROTATION and
++// QTMIR_COVER_SENSOR_ROTATION = 0 | 90 | 180 | 270 rotate the sensor readings
++// for the inner (internal) and the cover panel.
 +int PlatformScreen::sensorRotationSteps() const
 +{
-+    static const int steps = (qEnvironmentVariableIntValue("QTMIR_INNER_SENSOR_ROTATION") / 90) % 4;
-+    return internalDisplay() ? steps : 0;
++    static const int inner = (qEnvironmentVariableIntValue("QTMIR_INNER_SENSOR_ROTATION") / 90) % 4;
++    static const int cover = (qEnvironmentVariableIntValue("QTMIR_COVER_SENSOR_ROTATION") / 90) % 4;
++    if (internalDisplay())
++        return inner;
++    return foldableCover() ? cover : 0;
++}
++
++// The cover panel faces the other way than the accelerometer's reference
++// (felix), so left and right are swapped: QTMIR_COVER_SENSOR_MIRROR=1.
++bool PlatformScreen::sensorMirrored() const
++{
++    static const bool mirror = qgetenv("QTMIR_COVER_SENSOR_MIRROR") == "1";
++    return mirror && foldableCover();
 +}
 +
  void PlatformScreen::customEvent(QEvent* event)
@@ -57,6 +92,12 @@ diff -ru a/src/platforms/mirserver/platformscreen.cpp c/src/platforms/mirserver/
      OrientationReadingEvent* oReadingEvent = static_cast<OrientationReadingEvent*>(event);
 -    switch (oReadingEvent->m_orientation) {
 +    QOrientationReading::Orientation reading = oReadingEvent->m_orientation;
++    if (sensorMirrored()) {
++        if (reading == QOrientationReading::LeftUp)
++            reading = QOrientationReading::RightUp;
++        else if (reading == QOrientationReading::RightUp)
++            reading = QOrientationReading::LeftUp;
++    }
 +    if (const int steps = sensorRotationSteps()) {
 +        static const QOrientationReading::Orientation cycle[4] = {
 +            QOrientationReading::TopUp, QOrientationReading::LeftUp,
@@ -75,11 +116,13 @@ diff -ru a/src/platforms/mirserver/platformscreen.cpp c/src/platforms/mirserver/
 diff -ru a/src/platforms/mirserver/platformscreen.h c/src/platforms/mirserver/platformscreen.h
 --- a/src/platforms/mirserver/platformscreen.h
 +++ b/src/platforms/mirserver/platformscreen.h
-@@ -123,6 +123,7 @@
+@@ -123,6 +123,9 @@
  
  private:
      bool internalDisplay() const;
++    bool foldableCover() const;
 +    int sensorRotationSteps() const;
++    bool sensorMirrored() const;
  
      bool m_used;
      QRect m_geometry;

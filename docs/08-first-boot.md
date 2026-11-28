@@ -147,7 +147,8 @@ Result (2026-11-28):
 Inner panel orientation (fixed ✅). The inner panel scans out in portrait (1840×2208), but the accelerometer's reference is the landscape-held device (hinge vertical), so the UI was 90° off. What was tried:
 - `NATIVE_ORIENTATION=landscape` (it comes from `device-info get PrimaryOrientation`, exported by `/usr/bin/ubuntu-touch-session`, so it overrides `/etc/environment`; `/etc/ubuntu-touch-session.d/*.conf` is not read on 24.04): Lomiri then lays out a landscape shell on a portrait surface, so the UI only fills part of the panel. Flipping the readings by 180° on top of it did not help.
 - Rotating the Mir output (`output.orientation`): ignored by the Android platform, black screen. On Ubuntu Touch the shell rotates itself in QML.
-- **Working:** keep `PrimaryOrientation: Portrait` and rotate the accelerometer readings for the inner panel by 270°: `QTMIR_INNER_SENSOR_ROTATION=270`, added by [`0002-native-orientation.patch`](../tools/qtmir-build/patches/0002-native-orientation.patch) (which also carries TheKit's `NATIVE_ORIENTATION` backport, unused on felix). The UI is upright and full screen when held normally, and follows rotation. Only internal (LVDS/DSI) outputs are affected, so the cover is unchanged.
+- **Working:** keep `PrimaryOrientation: Portrait` and rotate the accelerometer readings for the inner panel by 270°: `QTMIR_INNER_SENSOR_ROTATION=270`, added by [`0002-native-orientation.patch`](../tools/qtmir-build/patches/0002-native-orientation.patch) (which also carries TheKit's `NATIVE_ORIENTATION` backport, unused on felix). The UI is upright and full screen when held normally, and follows rotation.
+- Cover panel rotation: qtmir only enables the orientation sensor for internal (LVDS/eDP/DSI) outputs, and the cover is reported as DisplayPort, so it never rotated. With `QTMIR_FOLDABLE_PANELS=1` the patch enables it for the cover too. Portrait was right but both landscape directions were upside down: the cover faces away from the accelerometer's reference, so left and right are mirrored. `QTMIR_COVER_SENSOR_MIRROR=1` swaps them; the cover now rotates correctly in all four directions.
 
 Other findings:
 - After a manual lightdm restart, `maliit-server` starts before Lomiri's socket exists, fails 11 times and systemd gives up, so there is no keyboard. Fixed with a user-unit drop-in (`StartLimitIntervalSec=0`, `RestartSec=2`).
@@ -158,7 +159,7 @@ Device changes (all in [google-felix](https://github.com/sandrrei/google-felix) 
 | File | Content |
 |---|---|
 | `/usr/lib/aarch64-linux-gnu/libqt5mir1server.so.1` | patched qtmir, stripped (temporary: a qtmir upgrade overwrites it) |
-| `/etc/environment` | `QTMIR_FOLDABLE_PANELS=1`, `QTMIR_INNER_SENSOR_ROTATION=270` |
+| `/etc/environment` | `QTMIR_FOLDABLE_PANELS=1`, `QTMIR_INNER_SENSOR_ROTATION=270`, `QTMIR_COVER_SENSOR_MIRROR=1` |
 | `/etc/udev/rules.d/99-felix-hall.rules` | Hall sensor `enable=1` at boot |
 | `/usr/lib/systemd/user/maliit-server.service.d/felix-restart.conf` | keep retrying the keyboard server |
 | `/etc/default/lsc-wrapper.d/60-felix.conf` | `export MIR_SERVER_DISPLAY_CONFIG=sidebyside` |
