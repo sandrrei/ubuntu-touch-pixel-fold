@@ -106,6 +106,52 @@ systemd-inhibit --what=sleep:idle --why="felix kernel build 02" bash -c '
 
 Result (2026-11-28): success. The options are `=y` in **both** `.config` files (`out-halium/mixed/android13-5.10/aosp/.config` and `out-halium/mixed/device-kernel/private/gs-google/.config`). 246 modules: `usb_f_rndis.ko` is gone because `CONFIG_USB_CONFIGFS_RNDIS=y` builds RNDIS into the GKI kernel; all other modules are the same as build 01.
 
+## Boot test 02 — Halium options on Android 14 (2026-11-28) ✅
+
+Images in `private/kernel-test-02/` (SHA-256 in `SHA256SUMS`). Same sequence as test 01, **without** erasing data and without touching `vbmeta` (verification already disabled):
+
+```console
+adb reboot fastboot
+fastboot flash vendor_dlkm vendor_dlkm.img
+fastboot flash system_dlkm system_dlkm.img
+fastboot reboot bootloader
+fastboot flash boot_a boot.img
+fastboot flash vendor_kernel_boot_a vendor_kernel_boot.img
+fastboot flash dtbo_a dtbo.img
+fastboot reboot
+```
+
+Result: Android 14 boots with the Halium kernel options.
+
+```console
+$ adb shell "ls /proc/sysvipc"
+msg  sem  shm                     # SYSVIPC active
+$ adb shell "grep -c devtmpfs /proc/filesystems"
+1                                 # DEVTMPFS available
+```
+
+Rollback: images from `private/kernel-test-01/` (vanilla) in the same order.
+
+## Build 03 — UBports kernel patches + AppArmor built in (2026-11-28) ✅
+
+`aosp/` on branch `halium-felix` with [`kernel/patches/aosp/`](../kernel/patches/) (AppArmor, binder, Bluetooth, Mali `gki_quirks`). Same command as build 02 with `OUT_DIR=out-halium-03`.
+
+- First attempt failed in `security/apparmor/af_unix.c`: `unix_state_lock_nested()` takes one argument in 5.10.198 (UBports' base 5.10.247 has the two-argument form with `U_LOCK_SECOND`). Fixed in patch `0010`.
+- Second attempt: success, 246 modules.
+- `CONFIG_SECURITY_APPARMOR=y`, `CONFIG_LSM` unchanged (`…,selinux,smack,tomoyo,apparmor,bpf`): AppArmor is built but **not active**, SELinux stays the active LSM so Android can still boot. The Ubuntu Touch variant adds `HALIUM_APPARMOR_FIRST=1`.
+
+## Boot test 03 — build 03 on Android 14 (2026-11-28) ❌
+
+Flashed like test 02. Stuck on the static *Google / Powered by android* logo (before the boot animation), `adb` never appears, no kernel panic.
+
+- Recovered from the bootloader only: `boot`, `vendor_kernel_boot`, `dtbo` from `private/kernel-test-02/`. Android boots again, even with the build 03 `vendor_dlkm`/`system_dlkm` still flashed.
+- No kernel log: forced reset clears the RAM, pstore only has the bootloader log (`No kernel logs`).
+
+Most likely cause: patch `0005` (binder ignores `txn_security_ctx`). It is meant for Halium, where the Android container runs with `libselinux_stubs`. On real Android with SELinux, `servicemanager` relies on the caller's security context, so services (including the USB gadget HAL that `adb` needs) cannot register and boot hangs before the boot animation. This is a userspace hang, which fits: no panic, no adb.
+
+Next check: build 03b = build 03 without `0005`, boot test on Android. `0005` stays in the Ubuntu Touch build.
+
 ## Next
 
-1. Halium config fragment through `GKI_DEFCONFIG_FRAGMENT`, with `ENABLE_STRICT_KMI=0` / `TRIM_NONLISTED_KMI=0` if the KMI changes.
+1. AppArmor (UBports kernel patches + LSM order) and the binder `txn_security_ctx` patch.
+2. Device repo (`deviceinfo`), Halium 14 system image and Ubuntu Touch rootfs.

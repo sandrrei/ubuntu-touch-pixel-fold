@@ -1,10 +1,12 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟡 Phase 1 — Android 14 base confirmed on the device (Halium 14 target). Next: hardware check on Android 14, then kernel build. No images available yet.
+> **Status:** 🟡 Phase 2 — own felix kernel with Halium options boots Android 14; AppArmor and UBports kernel patches in progress. No images available yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
 Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
+
+[![Donate using Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/sandrrei/donate)
 
 ---
 
@@ -218,6 +220,14 @@ Discussion: [UBports forum — Pixel Fold (felix) porting topic](https://forums.
 - Open an issue to report progress, bugs or findings
 - Join the UBports porting channels on Telegram
 - Please share logs (`dmesg`, `journalctl`, `logcat` from Halium) with any bug report
+
+## Support
+
+This port is a personal, unpaid project built in my spare time on my own device. If it is useful to you, or you would like to see Ubuntu Touch running well on foldables, you can support the work:
+
+[![Donate using Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/sandrrei/donate)
+
+Testing, bug reports and spreading the word help just as much.
 
 ## References
 
