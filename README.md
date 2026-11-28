@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟡 Phase 2 — own felix kernel with Halium options boots Android 14; AppArmor and UBports kernel patches in progress. No images available yet.
+> **Status:** 🟡 Phase 2 — switching the base to **Halium 16 / Android 16 / kernel 6.1**, following UBports' Pixel 9 port. Kernel pipeline proven on the Android 14 base. No images available yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -208,6 +208,10 @@ Added the Halium options (`SYSVIPC`, namespaces, `DEVTMPFS`, `VT`, `FHANDLE`, `A
 ### 2026-11-28 — UBports kernel patches working on felix ✅
 
 Applied UBports' GKI 5.10 Halium patches (AppArmor, binder, Bluetooth, Mali `find_get_pid` quirk) — see [kernel/patches/](kernel/patches/). Two needed small adaptations for felix's 5.10.198. The Mali quirk is active on the device (`gki_quirks: hooking find_get_pid symbol for mali_kbase module`). The binder patch is Halium-only: with it, stock Android hangs before the boot animation, as expected. Details in [docs/05-kernel-build.md](docs/05-kernel-build.md).
+
+### 2026-11-28 — Base moved to Halium 16 / Android 16 / kernel 6.1
+
+Found UBports' Pixel 9 port: Halium 16 on the Android 16 vendor, GKI 6.1, Ubuntu Touch 24.04-2.x — a Tensor Pixel with the same kernel layout as felix. felix will follow it: last Android 16 factory image (same bootloader-free downgrade), Google's felix 6.1 kernel trees on top of UBports' `android14-6.1-halium`. See [docs/06-reference-ports.md](docs/06-reference-ports.md) and the update in [docs/02-android-halium-base.md](docs/02-android-halium-base.md).
 
 ---
 

@@ -1,7 +1,7 @@
 # Decision 02 — Android / Halium base for felix
 
 **Date:** 2026-11-27
-**Status:** ✅ Decided and confirmed — Android 14 boots on the Android 17 bootloader (2026-11-28)
+**Status:** ⚠️ Superseded on 2026-11-28 → **Halium 16 / Android 16 / kernel 6.1** (see the update at the end). The Android 14 work below stays valid as reference.
 
 ## Decision
 
@@ -104,3 +104,24 @@ None of these are good:
 - [LineageOS — felix](https://wiki.lineageos.org/devices/felix/)
 - [AOSP — Build Pixel kernels](https://source.android.com/docs/setup/build/building-pixel-kernels)
 - [Android Authority — Pixels get kernel 6.1 (March 2025)](https://www.androidauthority.com/pixel-phones-kernel-upgrade-march-update-3532360/)
+
+---
+
+## Update 2026-11-28 — moving to Halium 16 / Android 16 / kernel 6.1
+
+UBports' **Google Pixel 9** port (`community-ports/android16/google-pixel-9/google-zumapro`) runs **Halium 16** on the Android 16 vendor with GKI **6.1**, Ubuntu Touch `24.04-2.x`. It is a Tensor Pixel with the same Google kernel layout as felix. Details in [06-reference-ports.md](06-reference-ports.md).
+
+New decision:
+
+| Component | Choice |
+|---|---|
+| Halium | **16** |
+| Android vendor base | Last **Android 16** felix factory image |
+| Kernel | **6.1** — UBports `kernel-android-common` `android14-6.1-halium` + Google felix device/module trees (`android-gs-felix-6.1-android16`) |
+| Build | `halium-generic-adaptation-build-tools`, following the Pixel 9 port |
+| Bootloader / radio | Still the Android 17 ones, never flashed |
+
+Why: an active Tensor reference port for every later step (system image, graphics, sensors, radio), one kernel tree instead of Google's mixed two-tree build, and the VNDK question solved in practice (Halium 14 on Android 15 for Volla Plinius, Halium 16 on Android 16 for Pixel 9).
+
+Kept from the Android 14 phase: the anti-rollback-safe downgrade procedure (bootloader-free flashing), backups, hardware analysis, and the kernel findings (Mali `find_get_pid` quirk, binder patch is Halium-only, `af_unix` adaptation).
+
