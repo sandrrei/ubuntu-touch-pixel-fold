@@ -1,0 +1,27 @@
+From 9b6944af3f3cb1368cc90af1807a4f4e53216a02 Mon Sep 17 00:00:00 2001
+From: NeKit <nekit1000@gmail.com>
+Date: Mon, 30 Mar 2020 02:22:41 +0200
+Subject: [PATCH 05/10] (halium) binder: ignore txn_security_ctx flag
+
+Needed for unpatched vndservicemanager to work with libselinux_stubs,
+as it still sets FLAT_BINDER_FLAG_TXN_SECURITY_CTX.
+---
+ drivers/android/binder.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/android/binder.c b/drivers/android/binder.c
+index abec538a0294..4acd8754b90e 100644
+--- a/drivers/android/binder.c
++++ b/drivers/android/binder.c
+@@ -921,7 +921,7 @@ static struct binder_node *binder_init_node_ilocked(
+ 	node->min_priority = to_kernel_prio(node->sched_policy, priority);
+ 	node->accept_fds = !!(flags & FLAT_BINDER_FLAG_ACCEPTS_FDS);
+ 	node->inherit_rt = !!(flags & FLAT_BINDER_FLAG_INHERIT_RT);
+-	node->txn_security_ctx = !!(flags & FLAT_BINDER_FLAG_TXN_SECURITY_CTX);
++	node->txn_security_ctx = 0; /*!!(flags & FLAT_BINDER_FLAG_TXN_SECURITY_CTX);*/
+ 	spin_lock_init(&node->lock);
+ 	INIT_LIST_HEAD(&node->work.entry);
+ 	INIT_LIST_HEAD(&node->async_todo);
+-- 
+2.53.0
+

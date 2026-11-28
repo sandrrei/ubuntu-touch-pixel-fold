@@ -1,0 +1,25 @@
+From 900cec5701ca536b8d1db4f3692dd55a5682b9e4 Mon Sep 17 00:00:00 2001
+From: Jami Kettunen <jami.kettunen@protonmail.com>
+Date: Tue, 2 Dec 2025 15:52:47 +0200
+Subject: [PATCH 09/10] (halium) gki_quirks: add reference commit for
+ find_get_pid_global_ns
+
+---
+ kernel/gki_quirks.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/kernel/gki_quirks.c b/kernel/gki_quirks.c
+index cdbe02144ae0..73888d08fbe0 100755
+--- a/kernel/gki_quirks.c
++++ b/kernel/gki_quirks.c
+@@ -2,6 +2,7 @@
+ 
+ #include <linux/module.h>
+ 
++// https://gitlab.com/ubports/porting/reference-device-ports/halium12/volla-x23/kernel-volla-mt6789/-/commit/c32444363ad0
+ static struct pid *find_get_pid_global_ns(pid_t nr)
+ {
+ 	struct pid *pid;
+-- 
+2.53.0
+

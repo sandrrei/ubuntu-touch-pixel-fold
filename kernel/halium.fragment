@@ -20,13 +20,28 @@ CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_TMPFS_XATTR=y
 CONFIG_CGROUP_DEVICE=y
 CONFIG_CGROUP_PIDS=y
+
+# From UBports common-android12-5.10-halium halium.config
+CONFIG_NULL_TTY=y
+# bluebinder
+CONFIG_BT_HCIVHCI=y
+# AppArmor (needs kernel/patches/aosp/0004-0007). Built in, but only active when it
+# comes before selinux in CONFIG_LSM -> see halium-apparmor-first.fragment
+CONFIG_SECURITY_APPARMOR=y
+# Waydroid
+CONFIG_ANDROID_BINDER_DEVICES="binder,hwbinder,vndbinder,anbox-binder,anbox-hwbinder,anbox-vndbinder"
+CONFIG_NETFILTER_XT_TARGET_CHECKSUM=y
 CONFIG_SQUASHFS=y
+CONFIG_SQUASHFS_FILE_DIRECT=y
+CONFIG_SQUASHFS_DECOMP_MULTI_PERCPU=y
+# Snap
+CONFIG_SQUASHFS_LZ4=y
+CONFIG_SQUASHFS_LZO=y
+CONFIG_SQUASHFS_XZ=y
+CONFIG_SQUASHFS_ZSTD=y
 
 # USB networking for SSH during bring-up (NCM is already enabled on stock)
 CONFIG_USB_CONFIGFS_RNDIS=y
 
-# UBports docs: GKI 5.4/5.10 devices should disable this for working USB in recovery
+# UBports: GKI 5.4/5.10 devices should disable this for working USB in the unified recovery
 # CONFIG_USB_DUMMY_HCD is not set
-
-# Not yet: AppArmor (needs the UBports kernel patches and an LSM order change),
-# binder txn_security_ctx patch. Separate step.

@@ -1,0 +1,94 @@
+From aa2acbec7c9b442b1d3b18e17084f3a95310e4f6 Mon Sep 17 00:00:00 2001
+From: TheKit <thekit@disroot.org>
+Date: Sun, 25 Aug 2024 17:55:04 +0000
+Subject: [PATCH 07/10] (halium) GKI: Allow hooking kernel symbols resolved for
+ modules
+
+The intention is to maintain a list of quirks and attempt to
+workaround bugs in precompiled vendor modules that occur once
+the environment is different from regular Android setup.
+---
+ kernel/Makefile          |  2 +-
+ kernel/gki_quirks.c      | 30 ++++++++++++++++++++++++++++++
+ kernel/module-internal.h |  3 +++
+ kernel/module.c          |  3 ++-
+ 4 files changed, 36 insertions(+), 2 deletions(-)
+ create mode 100755 kernel/gki_quirks.c
+
+diff --git a/kernel/Makefile b/kernel/Makefile
+index b2e240ea9a58..3510c5b5d4e1 100644
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -63,7 +63,7 @@ ifneq ($(CONFIG_SMP),y)
+ obj-y += up.o
+ endif
+ obj-$(CONFIG_UID16) += uid16.o
+-obj-$(CONFIG_MODULES) += module.o
++obj-$(CONFIG_MODULES) += module.o gki_quirks.o
+ obj-$(CONFIG_MODULE_SIG) += module_signing.o
+ obj-$(CONFIG_MODULE_SIG_FORMAT) += module_signature.o
+ obj-$(CONFIG_MODULE_SIG_PROTECT) += gki_module.o
+diff --git a/kernel/gki_quirks.c b/kernel/gki_quirks.c
+new file mode 100755
+index 000000000000..45a2ec8a00e7
+--- /dev/null
++++ b/kernel/gki_quirks.c
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: GPL-2.0-only
++
++#include <linux/module.h>
++
++struct gki_quirks_hook {
++	const char *module_name;
++	const char *symbol_name;
++	void *func;
++};
++
++static const struct gki_quirks_hook gki_quirks_list[] = {
++	{ } /* terminating entry must be last */
++};
++
++unsigned long gki_quirks_get_hooked_symbol_value(const struct module *mod,
++				const char *name, unsigned long value)
++{
++	const struct gki_quirks_hook *hook;
++
++	for (hook = gki_quirks_list; hook->module_name; hook++) {
++		if (strcmp(mod->name, hook->module_name) == 0
++			&& strcmp(name, hook->symbol_name) == 0) {
++			pr_info("gki_quirks: hooking %s symbol for %s module\n",
++					name, mod->name);
++			return (unsigned long)hook->func;
++		}
++	}
++
++	return value;
++}
+diff --git a/kernel/module-internal.h b/kernel/module-internal.h
+index 9b040512536e..1d87c2aa6c75 100644
+--- a/kernel/module-internal.h
++++ b/kernel/module-internal.h
+@@ -43,3 +43,6 @@ static inline bool gki_is_module_protected_symbol(const char *name)
+ 	return 0;
+ }
+ #endif /* CONFIG_MODULE_SIG_PROTECT */
++
++extern unsigned long gki_quirks_get_hooked_symbol_value(const struct module *mod,
++                                               const char *name, unsigned long value);
+diff --git a/kernel/module.c b/kernel/module.c
+index f6a0019f1f0d..72e4acb3d3fc 100644
+--- a/kernel/module.c
++++ b/kernel/module.c
+@@ -2414,7 +2414,8 @@ static int simplify_symbols(struct module *mod, const struct load_info *info)
+ 			ksym = resolve_symbol_wait(mod, info, name);
+ 			/* Ok if resolved.  */
+ 			if (ksym && !IS_ERR(ksym)) {
+-				sym[i].st_value = kernel_symbol_value(ksym);
++				sym[i].st_value = gki_quirks_get_hooked_symbol_value(mod, name,
++					kernel_symbol_value(ksym));
+ 				break;
+ 			}
+ 
+-- 
+2.53.0
+

@@ -1,0 +1,37 @@
+From 26d555c28106cec68619344df5a48abe1fe61b18 Mon Sep 17 00:00:00 2001
+From: TheKit <nekit1000@gmail.com>
+Date: Thu, 24 Mar 2022 14:58:20 +0200
+Subject: [PATCH 06/10] bluetooth: hci: don't send READ_SYNC_TRAIN_PARAMS
+ command
+
+BT chip returns error for HCI_OP_READ_SYNC_TRAIN_PARAMS,
+which causes the initialization to fail. As this feature is not used
+anywhere, skipping reading the parameters should be safe.
+
+Inspired by https://github.com/gemian/gemini-linux-kernel-3.18/commit/5a77c4336a50f446c97db6a286cf898422c1dcec
+---
+ net/bluetooth/hci_core.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/net/bluetooth/hci_core.c b/net/bluetooth/hci_core.c
+index 8ffcb5669f41..fcece7cc2bda 100644
+--- a/net/bluetooth/hci_core.c
++++ b/net/bluetooth/hci_core.c
+@@ -843,9 +843,14 @@ static int hci_init4_req(struct hci_request *req, unsigned long opt)
+ 	if (hdev->commands[30] & 0x08)
+ 		hci_req_add(req, HCI_OP_GET_MWS_TRANSPORT_CONFIG, 0, NULL);
+ 
++	/* Halium: BT chip returns error for HCI_OP_READ_SYNC_TRAIN_PARAMS,
++	 * which causes the initialization to fail. As this feature is not used
++	 * anywhere, skipping reading the parameters should be safe. */
++#if 0
+ 	/* Check for Synchronization Train support */
+ 	if (lmp_sync_train_capable(hdev))
+ 		hci_req_add(req, HCI_OP_READ_SYNC_TRAIN_PARAMS, 0, NULL);
++#endif
+ 
+ 	/* Enable Secure Connections if supported and configured */
+ 	if (hci_dev_test_flag(hdev, HCI_SSP_ENABLED) &&
+-- 
+2.53.0
+

@@ -199,6 +199,10 @@ The Halium 14 / Android 14 base is confirmed. Exact commands in [docs/02-android
 
 Built the felix kernel from Google's source (`android-gs-felix-5.10-android14-qpr3`, `5.10.198`) with `BUILD_AOSP_KERNEL=1`: GKI kernel + 247 vendor modules. Flashed `boot`, `vendor_kernel_boot`, `dtbo`, `vendor_dlkm`, `system_dlkm` and a `vbmeta` with verification disabled. Android 14 boots on it with displays, touch and Wi-Fi working. Details in [docs/05-kernel-build.md](docs/05-kernel-build.md).
 
+### 2026-11-28 — Kernel with Halium options boots Android 14 ✅
+
+Added the Halium options (`SYSVIPC`, namespaces, `DEVTMPFS`, `VT`, `FHANDLE`, `AUTOFS`, `SQUASHFS`, …) to **both** the GKI kernel and the device kernel through [kernel/halium.build.config](kernel/halium.build.config). Android 14 still boots on it; `/proc/sysvipc` exists and `devtmpfs` is available. Details in [docs/05-kernel-build.md](docs/05-kernel-build.md).
+
 ---
 
 ## Building

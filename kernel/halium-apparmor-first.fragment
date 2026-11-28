@@ -1,0 +1,3 @@
+# Ubuntu Touch builds only: make AppArmor the active major LSM (as in UBports'
+# halium.config). Android itself needs SELinux, so do NOT use this for Android boot tests.
+CONFIG_LSM="lockdown,yama,loadpin,safesetid,integrity,apparmor,selinux,smack,tomoyo,bpf"

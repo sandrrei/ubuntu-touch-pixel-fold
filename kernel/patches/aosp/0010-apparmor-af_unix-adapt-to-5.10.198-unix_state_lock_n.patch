@@ -1,0 +1,26 @@
+From 17fb4a38a08f1686d2c8bad97bd84f436783c288 Mon Sep 17 00:00:00 2001
+From: Sandro Rei <sandrrei@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 08:11:48 +0000
+Subject: [PATCH 10/10] apparmor: af_unix: adapt to 5.10.198
+ unix_state_lock_nested()
+
+---
+ security/apparmor/af_unix.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/security/apparmor/af_unix.c b/security/apparmor/af_unix.c
+index cea67eee8b76..08aaada3a876 100644
+--- a/security/apparmor/af_unix.c
++++ b/security/apparmor/af_unix.c
+@@ -582,7 +582,7 @@ static void unix_state_double_lock(struct sock *sk1, struct sock *sk2)
+ 		swap(sk1, sk2);
+ 
+ 	unix_state_lock(sk1);
+-	unix_state_lock_nested(sk2, U_LOCK_SECOND);
++	unix_state_lock_nested(sk2);
+ }
+ 
+ static void unix_state_double_unlock(struct sock *sk1, struct sock *sk2)
+-- 
+2.53.0
+
