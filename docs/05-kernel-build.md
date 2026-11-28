@@ -104,6 +104,8 @@ systemd-inhibit --what=sleep:idle --why="felix kernel build 02" bash -c '
 
 `OUT_DIR=out-halium` keeps the vanilla output in `out/` untouched.
 
+Result (2026-11-28): success. The options are `=y` in **both** `.config` files (`out-halium/mixed/android13-5.10/aosp/.config` and `out-halium/mixed/device-kernel/private/gs-google/.config`). 246 modules: `usb_f_rndis.ko` is gone because `CONFIG_USB_CONFIGFS_RNDIS=y` builds RNDIS into the GKI kernel; all other modules are the same as build 01.
+
 ## Next
 
 1. Halium config fragment through `GKI_DEFCONFIG_FRAGMENT`, with `ENABLE_STRICT_KMI=0` / `TRIM_NONLISTED_KMI=0` if the KMI changes.
