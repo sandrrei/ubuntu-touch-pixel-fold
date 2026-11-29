@@ -48,6 +48,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - Wi-Fi connects; installing an app from the OpenStore works (2026-11-29, TechCard).
 - Rear camera: photos and video work in the Camera app. Front camera: black preview (to investigate).
 - Audio: speaker (ringtones, YouTube), microphone and volume keys (2026-11-29).
+- Cellular: calls in and out, SMS, LTE mobile data (2026-11-29).
 
 ## Problems found and fixed
 
@@ -228,7 +229,40 @@ Device files (google-felix `overlay/`):
 - `/usr/libexec/felix/felix-headset-jack.py`, `/etc/systemd/system/felix-headset-jack.service` (enabled), `/etc/udev/rules.d/99-felix-audio.rules`.
 
 Still open:
-- Earpiece and in-call audio not tested yet.
+- In-call earpiece works but is quiet (see Cellular below).
 - USB-C headsets: the virtual jack always reports "unplugged"; USB audio routing not looked at.
 - `dlopen failed: /vendor/lib64/liboffloadeffect.so not found` at HAL load (harmless so far).
 - `hwservicemanager` keeps asking init for `vendor.google.whitechapel.audio.audioext@4.0::IAudioExt/default` (normally hosted by the disabled `vendor.audio-hal`); it does not block playback.
+
+## Cellular — calls, SMS and LTE data working ✅
+
+2026-11-29, with a physical SIM in the tray.
+
+Stack: ofono 1.29 with the `binder` plugin (AIDL radio, `/etc/ofono/binder.d/felix.conf`, same values as the Pixel 9a port), the vendor "Samsung S.LSI Vendor RIL 5400" (Exynos modem `s5100sit`). ofono shows two modems:
+- `/slot1`: the SIM tray;
+- `/slot2`: no card (presumably the eSIM, not looked at yet).
+
+The MEO APNs (internet, MMS, IMS) are provisioned automatically.
+
+What worked at once: SIM detected, network registration, outgoing calls, receiving SMS.
+
+The problem: the modem stayed on EDGE, ofono's `ConnectionManager` showed `Attached = false`, and NetworkManager hung in "connecting (prepare)". The log shows data registered once and dropped during the first call (normal on 2G), and it never came back. The reason: `libgbinder-radio` only accepts radio indications whose `type` is `RADIO_IND_UNSOLICITED` or `RADIO_IND_ACK_EXP`. This RIL uses other values, so network and data-registration indications are silently dropped, and ofono only learns the state when it polls (at start-up).
+
+Fix: Steffen Deusch's patch from the Pixel 9a port ([`0001-accept-non-standard-indication-types.patch`](../tools/gbinder-radio/0001-accept-non-standard-indication-types.patch)). On AIDL it accepts any type value up to 0xff, and it answers the AIDL meta-transactions `getInterfaceVersion` / `getInterfaceHash`. His binary (1.6.1) is too old for this ofono: it is missing `radio_request_try_submit`, so the binder plugin does not load. The patch applies unchanged to upstream `libgbinder-radio` 1.6.6, which I built on the phone:
+
+```bash
+sudo apt install build-essential pkg-config libglib2.0-dev libglibutil-dev libgbinder-dev git
+git clone https://github.com/mer-hybris/libgbinder-radio.git && cd libgbinder-radio && git checkout 1.6.6
+patch -p1 < 0001-accept-non-standard-indication-types.patch
+make release   # build/release/libgbinder-radio.so.1.6.6
+```
+
+Installed as `/usr/lib/aarch64-linux-gnu/libgbinder-radio.so.1.6.6` (google-felix `overlay/`). **Temporary:** a package upgrade overwrites it, same as qtmir.
+
+Result: LTE, `Attached = true`, `slot1 connected — MEO Internet`, YouTube with Wi-Fi off. Calls work while on LTE (circuit-switched fallback): outgoing and incoming, voice both ways.
+
+Notes:
+- The `CallVolume` interface is not implemented by this RIL. The call volume goes through the HAL: PulseAudio's "Virtual Stream for Voice Volume Control (Droid)" (role `phone`) calls `set_voice_volume()`. It works (20 % is audibly quieter), but the earpiece is quiet even at 100 %. The earpiece amplifier path is applied as stock: `E AMP PCM Gain` 9/20, `E Digital PCM Volume` 817/913. Raising the amp gain to 12 made no audible difference; the call gain is probably set by the AoC DSP tuning (`/vendor/etc/aoc/HANDSET.dat`).
+- `list-modems` prints each slot's IMEI as `Serial`, and the ofono log prints dialled numbers. Strip them before sharing logs.
+
+Still open: VoLTE/IMS, the eSIM slot, the quiet earpiece, MMS.

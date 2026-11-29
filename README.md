@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
+> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, calls, SMS and LTE mobile data, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -74,7 +74,8 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [ ] **Milestone:** seamless fold/unfold demo
 
 ### Phase 5 — Daily driver & release
-- [ ] Cellular: calls, SMS, mobile data, VoLTE
+- [x] Cellular: calls, SMS, mobile data (LTE)
+- [ ] VoLTE
 - [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
 - [ ] Cameras (rear works, front black), GPS, Bluetooth, fingerprint, battery/charging
 - [ ] Waydroid
@@ -95,9 +96,9 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Touch | ✅ (both panels) |
 | Wi-Fi | ✅ (connects; OpenStore app install works) |
 | Bluetooth | ❌ |
-| Audio | 🟡 (speaker, microphone and volume keys work; earpiece and calls not tested) |
-| Calls / SMS | ❌ |
-| Mobile data | ❌ |
+| Audio | 🟡 (speaker, microphone, volume keys and in-call earpiece work; earpiece is quiet) |
+| Calls / SMS | ✅ (calls in and out, earpiece and microphone; SMS received) |
+| Mobile data | ✅ (LTE) |
 | eSIM | ❌ |
 | Cameras | 🟡 (rear: photo and video work; front: black preview) |
 | GPS | ❌ |
@@ -259,6 +260,10 @@ The rear camera also works for photos and video in the Camera app; the front cam
 ### 2026-11-29 — Audio ✅
 
 Sound from the speaker: ringtones, and YouTube in the browser, with the volume keys working; recording from the microphone works too. PulseAudio loads the vendor audio HAL directly, and three things stopped it: it was missing the same TLS workaround the compositor uses, the Android 16 audio policy file has Bluetooth LE devices and a sample format the PulseAudio module does not know (it crashed on the first), and the phone has no headphone jack, which made jack detection abort. Fixed with an adapted audio policy file, a PulseAudio drop-in and a small virtual "headset jack" device. Details in [docs/08-first-boot.md](docs/08-first-boot.md#audio--speaker-working-).
+
+### 2026-11-29 — Calls, SMS and LTE mobile data ✅
+
+With my SIM in the tray (slot 1), calls work both ways with voice on the earpiece, SMS arrive, and mobile data runs on LTE: YouTube plays with Wi-Fi off. At first the modem stayed on 2G and lost data after the first call. The cause was a library between ofono and the modem: the Samsung modem sends its status updates in a format that library threw away. The Pixel 9a port already had a small fix for it, which I rebuilt for the newer library version here. Details in [docs/08-first-boot.md](docs/08-first-boot.md#cellular--calls-sms-and-lte-data-working-).
 
 ---
 
