@@ -1,0 +1,37 @@
+--- a/plugins/Lomiri/Launcher/launchermodel.cpp
++++ b/plugins/Lomiri/Launcher/launchermodel.cpp
+@@ -258,15 +258,28 @@
+ {
+     // Is there already another appmanager set?
+     if (m_appManager) {
+-        // Disconnect any signals
+-        disconnect(this, &LauncherModel::applicationAdded, 0, nullptr);
+-        disconnect(this, &LauncherModel::applicationRemoved, 0, nullptr);
+-        disconnect(this, &LauncherModel::focusedAppIdChanged, 0, nullptr);
++        // Disconnect the old appmanager's signals from us
++        disconnect(m_appManager, nullptr, this, nullptr);
+ 
+-        // remove any recent/running apps from the launcher
++        // remove any recent/running apps from the launcher. Pinned apps
++        // stay, they only stop being recent/running: the loop at the end
++        // marks again what the new appmanager has running. Removing them
++        // too lost every pinned app that was running whenever the
++        // appmanager was set again, e.g. when a foldable switches panels.
+         QList<int> recentAppIndices;
+         for (int i = 0; i < m_list.count(); ++i) {
+-            if (m_list.at(i)->recent()) {
++            LauncherItem *item = m_list.at(i);
++            if (!item->recent()) {
++                continue;
++            }
++            if (item->pinned()) {
++                item->setRecent(false);
++                item->setRunning(false);
++                item->setFocused(false);
++                item->setSurfaces({});
++                Q_EMIT dataChanged(index(i), index(i),
++                                   {RoleRecent, RoleRunning, RoleFocused, RoleSurfaceCount});
++            } else {
+                 recentAppIndices << i;
+             }
+         }
