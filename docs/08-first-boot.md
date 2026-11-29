@@ -362,3 +362,25 @@ The rear camera's preview on the open phone fills only part of the inner panel. 
 
 Also seen in the camera HAL log, not fixed: no gyroscope or ambient light sensor for the HAL (`Als sensor not initialized`), so capture in low light is slower.
 
+## Launcher pins lost on panel switch
+
+2026-11-29. A pinned app (Camera, Gallery) that was open while the phone was folded or unfolded vanished from the side launcher when it was closed, and came back only after a reboot. The pins were still stored (`gsettings get com.lomiri.Shell.Launcher items`). The journal showed, on every switch:
+
+```
+QObject::disconnect: signal not found in LauncherModel
+```
+
+and, when the app was closed, `Received a surface count changed event from an app that's not in the Launcher model, creating icon...` and `LauncherModel::applicationRemoved ... appIndex not found`.
+
+The panel switch sets the application manager on the launcher model again. `LauncherModel::setApplicationManager` (`plugins/Lomiri/Launcher/launchermodel.cpp`) then removes every item marked `recent`, and every running app is marked `recent`, pinned or not. The running app came back as an unpinned "recent" icon, which goes away when the app closes; nothing re-read the stored pins until the next start. Its `disconnect()` calls also tried to disconnect the model's own signals rather than the old application manager's, hence the warning.
+
+The patch, against `ubports/24.04-2.x` (commit `0bd07c6`, the build on the phone): [tools/lomiri-launcher/0001-launcher-keep-pinned-apps-on-appmanager-change.patch](../tools/lomiri-launcher/0001-launcher-keep-pinned-apps-on-appmanager-change.patch). Pinned items stay and only lose their `recent`, `running` and `focused` state; the loop at the end marks again what the new application manager has running. It also disconnects the old application manager. Only the `LomiriLauncher-qml` target is rebuilt ([tools/lomiri-launcher/build.sh](../tools/lomiri-launcher/build.sh)), and `libLomiriLauncher-qml.so` (package `lomiri-private`) is in the overlay. Tested: Camera and Gallery stay pinned when opened on one panel, switched to the other and closed, in both directions.
+
+## Operator and mobile data icons missing
+
+2026-11-29. Now and then the status bar had no operator name and no mobile data icon. At the same time ofono had `/slot1` registered on LTE with data attached (`list-modems`: `Status = registered`, `Attached = 1`) and NetworkManager showed `slot1:gsm:connected`, so only `lomiri-indicator-network` was behind. Its log kept repeating `Unlock all modems` / `Waiting for modem to be ready "/slot1"` / `"/slot2"` every 15 s (`/slot2` is the eSIM slot: `Online = 1`, `Present = 0`). `systemctl --user restart lomiri-indicator-network.service` brought the icons back.
+
+So the indicator sometimes starts before the modem is registered and does not pick up the later state. `felix-indicator-network-kick` (user service, wanted by `lomiri-indicator-network.service`) checks ofono's `NetworkRegistration` on every modem when the indicator starts. If none is `registered` or `roaming`, it waits (up to 5 minutes), then restarts the indicator once; if one already is, it does nothing. It logs `restarting it` when it acts. Tested over several reboots: the icons were there every time.
+
+Not fixed in the indicator itself yet (it should follow the registration change).
+

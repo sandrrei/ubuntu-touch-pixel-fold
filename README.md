@@ -285,6 +285,14 @@ The front camera now works too, and photos come out upright from both cameras, f
 
 Details in [docs/08-first-boot.md](docs/08-first-boot.md#cameras).
 
+### 2026-11-29 — Pinned apps stay in the launcher across fold/unfold ✅
+
+Pinned apps that were open when the phone was folded or unfolded disappeared from the side launcher once closed, until the next reboot. This was a Lomiri bug: when the launcher is given the app list again, which happens on every panel switch, it threw away every open app's icon, pinned or not. Fixed with a small Lomiri patch ([patch](tools/lomiri-launcher/0001-launcher-keep-pinned-apps-on-appmanager-change.patch)); it should affect any device whose shell switches screens. Details in [docs/08-first-boot.md](docs/08-first-boot.md#launcher-pins-lost-on-panel-switch).
+
+### 2026-11-29 — Operator name and mobile data icon always shown ✅
+
+Sometimes the status bar showed no operator and no mobile data icon, although calls and data worked. The network indicator had started before the modem was registered and never caught up; restarting it brought the icons back. A small user service now waits for the modem when the indicator starts too early and restarts the indicator once. Details in [docs/08-first-boot.md](docs/08-first-boot.md#operator-and-mobile-data-icons-missing).
+
 ---
 
 ## Building
