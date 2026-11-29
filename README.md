@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
+> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -61,7 +61,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Normal phone/tablet shell with on-screen keyboard (patched qtmir, one panel at a time)
 - [x] Touch input (inner panel needs a calibration matrix, done)
 - [x] Wi-Fi (connects; installing an app from the OpenStore works)
-- [ ] Audio
+- [x] Audio (speaker, microphone, volume keys)
 - [ ] **Milestone:** first public demo video
 
 ### Phase 4 — Foldable support (core goal)
@@ -95,7 +95,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Touch | ✅ (both panels) |
 | Wi-Fi | ✅ (connects; OpenStore app install works) |
 | Bluetooth | ❌ |
-| Audio | ❌ |
+| Audio | 🟡 (speaker, microphone and volume keys work; earpiece and calls not tested) |
 | Calls / SMS | ❌ |
 | Mobile data | ❌ |
 | eSIM | ❌ |
@@ -255,6 +255,10 @@ Opening or closing the phone now moves Lomiri to the other panel within about a 
 The rear camera also works for photos and video in the Camera app; the front camera only shows a black preview.
 
 ![Camera app on the cover panel, rear camera](docs/images/14-rear-camera.jpg)
+
+### 2026-11-29 — Audio ✅
+
+Sound from the speaker: ringtones, and YouTube in the browser, with the volume keys working; recording from the microphone works too. PulseAudio loads the vendor audio HAL directly, and three things stopped it: it was missing the same TLS workaround the compositor uses, the Android 16 audio policy file has Bluetooth LE devices and a sample format the PulseAudio module does not know (it crashed on the first), and the phone has no headphone jack, which made jack detection abort. Fixed with an adapted audio policy file, a PulseAudio drop-in and a small virtual "headset jack" device. Details in [docs/08-first-boot.md](docs/08-first-boot.md#audio--speaker-working-).
 
 ---
 

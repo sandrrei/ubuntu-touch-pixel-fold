@@ -47,6 +47,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - The fold state can be read from the Hall sensor.
 - Wi-Fi connects; installing an app from the OpenStore works (2026-11-29, TechCard).
 - Rear camera: photos and video work in the Camera app. Front camera: black preview (to investigate).
+- Audio: speaker (ringtones, YouTube), microphone and volume keys (2026-11-29).
 
 ## Problems found and fixed
 
@@ -206,3 +207,28 @@ Still open:
 - ~~The `hall effect sensor` device disappears~~: fixed, the vendor `init.felix.rc` switched it off at boot (see Hall sensor above). `QTMIR_FOLD_ENABLE_PATH` stays as a safety net.
 - Restarting the keyboard server is a workaround; Lomiri should move the OSK surface itself.
 - A failed brightness write is logged once when the display goes off (harmless).
+
+## Audio — speaker working ✅
+
+2026-11-29. PulseAudio (`module-droid-discover` → `module-droid-card-30`, built for API 30 / Android 11) loads the vendor HIDL 7.1 audio HAL (`audio.primary.gs201.so`) in-process through libhybris. That is why Halium disables `vendor.audio-hal` in `init.disabled.rc`. Before the fixes PulseAudio only had `sink.fake.sco`.
+
+What stopped it, in order:
+
+1. **Policy file not parsed.** `/vendor/etc/audio_policy_configuration.xml` (version 7.0) uses `AUDIO_OUTPUT_FLAG_SPATIALIZER`, unknown to the module. Replaced by `AUDIO_OUTPUT_FLAG_DIRECT`; the Bluetooth audio module `xi:include` is disabled.
+2. **SEGV while loading the HAL.** The vendor libraries use Bionic TLS. The compositor gets `LD_PRELOAD=libtls-padding.so` from `lsc-wrapper`, PulseAudio did not. A user drop-in `pulseaudio.service.d/hybris.conf` adds it, plus `GLIBC_TUNABLES=glibc.rtld.optional_static_tls=4096` (also used by the Pixel 9a port).
+3. **SEGV in `pa_droid_profile_set_default_new()`** (gdb backtrace). The module skips the BLE device ports (`AUDIO_DEVICE_OUT_BLE_HEADSET`, `_BLE_SPEAKER`, `AUDIO_DEVICE_IN_BLE_HEADSET`: "Ignore <devicePort> with unknown device"), but the routes still name them, and building the default profile dereferences the missing sink. Removed the BLE device ports, their two routes and `BLE Headset Mic` from the input routes.
+4. **"Couldn't find compatible configuration for mix port primary output".** `primary output` and `deep buffer` only have an `AUDIO_FORMAT_PCM_FLOAT` profile, ignored by the module ("Unknown format entries"), so the speaker sink could not be opened. Added a `PCM_16_BIT`, 48 kHz stereo profile: the HAL accepts it.
+5. **Abort in `pa_droid_extevdev_free()`.** With no `/sys/class/switch/h2w`, the module looks for an input device with headset switches (`SW_HEADPHONE_INSERT` / `SW_MICROPHONE_INSERT` / `SW_LINEOUT_INSERT`). The Pixel Fold has no 3.5 mm jack, none is found, and the cleanup path asserts in `mainloop_io_free()`. `felix-headset-jack.py` creates a `uinput` device named `felix-headset-jack` with those switches, always "unplugged"; a udev rule gives group `android_input` read access.
+
+Result: `sink.primary_output` (s16le, 2 ch, 48 kHz) and `source.primary_input`; speaker and volume keys work, YouTube plays with sound, and `parecord -d source.primary_input` records from the microphone.
+
+Device files (google-felix `overlay/`):
+- `/usr/share/halium-overlay/vendor/etc/audio_policy_configuration.xml`;
+- `/etc/systemd/user/pulseaudio.service.d/hybris.conf`;
+- `/usr/libexec/felix/felix-headset-jack.py`, `/etc/systemd/system/felix-headset-jack.service` (enabled), `/etc/udev/rules.d/99-felix-audio.rules`.
+
+Still open:
+- Earpiece and in-call audio not tested yet.
+- USB-C headsets: the virtual jack always reports "unplugged"; USB audio routing not looked at.
+- `dlopen failed: /vendor/lib64/liboffloadeffect.so not found` at HAL load (harmless so far).
+- `hwservicemanager` keeps asking init for `vendor.google.whitechapel.audio.audioext@4.0::IAudioExt/default` (normally hosted by the disabled `vendor.audio-hal`); it does not block playback.
