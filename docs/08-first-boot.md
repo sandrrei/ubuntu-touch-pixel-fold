@@ -198,6 +198,8 @@ Findings on the way:
 - `/sys/class/backlight/panel0-backlight` = inner (DSI `1c2c0000`), `panel1-backlight` = cover (DSI `1c2d0000`). OLED: brightness 0 is black; `bl_power` 4 switches the panel off.
 - `/sys/class/input/inputN/inhibited` (kernel 6.1) stops a touchscreen's events without closing it.
 
+With the Hall sensor enabled from boot, closing the phone switched the display off: UPower sees the `hall effect sensor` as a laptop lid (`LidIsPresent`/`LidIsClosed`), and repowerd ("repowerd handles idle and lid") switches the display off on lid close and refuses `setScreenPowerMode("on")` while the lid is closed. Removing the `power-switch` udev tag (logind) or `ID_INPUT_SWITCH` did not help; `IgnoreLid=true` in `/etc/UPower/UPower.conf` does (`LidIsPresent` becomes false). Now the cover lights up on its own when the phone is closed.
+
 Device files (google-felix `overlay/`): `/etc/environment` (all `QTMIR_*` variables), `/etc/udev/rules.d/99-felix-hall.rules` (Hall `enable=1` at boot; group `android_input` write access to `enable`, both `bl_power`, panel1 `brightness` and the two touchscreens' `inhibited`).
 
 Still open:
