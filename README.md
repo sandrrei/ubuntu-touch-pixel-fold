@@ -265,6 +265,14 @@ Sound from the speaker: ringtones, and YouTube in the browser, with the volume k
 
 With my SIM in the tray (slot 1), calls work both ways with voice on the earpiece, SMS arrive, and mobile data runs on LTE: YouTube plays with Wi-Fi off. At first the modem stayed on 2G and lost data after the first call. The cause was a library between ofono and the modem: the Samsung modem sends its status updates in a format that library threw away. The Pixel 9a port already had a small fix for it, which I rebuilt for the newer library version here. Details in [docs/08-first-boot.md](docs/08-first-boot.md#cellular--calls-sms-and-lte-data-working-).
 
+### 2026-11-29 — Display cutouts, USB and boot reliability
+
+- The status bar no longer runs into the rounded corners and the cover's punch-hole camera. Each panel has its own avoidance areas and they swap when the phone is folded or unfolded.
+- After a reboot, adb and SSH over USB now come up without replugging the cable.
+- About every second boot the system compositor crashes inside the Mali GPU driver. It has done that since the first boot, and then the screen stayed black. The crash is still there, but the phone now recovers by itself within a few seconds. Finding the real cause in the driver is still open.
+
+Details in [docs/08-first-boot.md](docs/08-first-boot.md#display-cutouts-per-panel).
+
 ---
 
 ## Building

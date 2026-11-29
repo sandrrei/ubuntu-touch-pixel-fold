@@ -266,3 +266,46 @@ Notes:
 - `list-modems` prints each slot's IMEI as `Serial`, and the ofono log prints dialled numbers. Strip them before sharing logs.
 
 Still open: VoLTE/IMS, the eSIM slot, the quiet earpiece, MMS.
+
+## Display cutouts per panel
+
+2026-11-29. The status bar clock was cut off by the rounded corners. Lomiri supports [display cutouts](https://docs.ubports.com/porting/configure_test_fix/device_info/DisplayCutouts.html) (avoidance rectangles in physical pixels), but on this image the documented YAML list did nothing:
+- `/usr/bin/lomiri` picks `Panel/WithCutouts` or `Panel/WithoutCutouts` from `DeviceInfo::contains("DisplayCutoutsCollapsed")`.
+- `libdeviceinfo` 0.2.4 cannot convert a YAML list to its string values (`YAML::BadConversion`). `DisplayCutoutsModel` (in `libUtils-qml.so`) splits the value on `","` itself, so the value is written as one string: `"0 0 64 60,495 0 90 60,1016 0 64 60"`.
+- It still did not load. A `felix.yaml.bak` in `/etc/deviceinfo/devices/` was being read instead: libdeviceinfo matches the device file by its top-level `felix:` key, not by its file name. `DEVICEINFO_DEBUG=1` and the C API (`deviceinfo_new`, `deviceinfo_contains`, via Python `ctypes`) showed it.
+
+The two panels need different rectangles:
+- cover, 1080x2092: corners plus the centred punch-hole;
+- inner, 1840x2208: corners only (camera in the bezel).
+
+There is one set of keys per device. Lomiri re-reads them on `com.lomiri.Shell.Debugging.ReloadDeviceInfo` (D-Bus, `/com/lomiri/Shell/Debugging`). So `felix-cutouts` writes a copy of `felix.yaml` with the active panel's values to `/run/felix-deviceinfo` (Lomiri gets `DEVICEINFO_DEVICE_PATH` from `/etc/environment`), at boot and from `felix-fold-switch` after each fold switch.
+
+Still open: the corners of the long edge when the cover is used in landscape, and the boot spinner (`lomiri-system-compositor-spinner`) is off-centre on the cover (it centres for the inner panel's width).
+
+## USB after a reboot
+
+adb and the USB network needed the cable replugged after every reboot:
+- At boot usb-moded starts in the device default `developer_mode` (RNDIS only, `idProduct` 0004; MTP does not work on this kernel), before adbd is ready.
+- The selected mode (`/var/lib/usb-moded/usb-moded.ini`, `rndis_adb`, PID 0005 with adb) was only applied on the next cable event.
+- Rebinding the UDC alone brought the network back but re-enumerated the same RNDIS-only gadget.
+
+`felix-usb-reconnect` waits until 40 s after boot, reads the selected mode (`com.meego.usb_moded.get_config`), and if it has adb applies it with `set_mode`. It switches directly: going through `charging_only` stops the developer-mode services and closed the Lomiri session that had just started. With Developer Mode off the selected mode has no adb and nothing is changed.
+
+## System compositor abort at boot
+
+About every second boot, `lomiri-system-compositor` aborted with `corrupted double-linked list` about 9 s after it started. lightdm then failed in a loop and both panels stayed black.
+
+The compositor log shows this since the very first boot (28 November), so it is not caused by the audio, cellular, cutout or USB changes. A core dump (`kernel.core_pattern`, `LimitCORE=infinity` for lightdm) gave the backtrace:
+- the main thread was in glibc `free()` → `unlink_chunk`, which found the heap corrupted;
+- the caller was `/vendor/lib64/egl/libGLES_mali.so` + `0x1ac4678` (resolved through `info proc mappings` of the core);
+- other threads were inside `libGLES_mali.so` and Bionic's `libc.so`.
+
+The Pixel 9a port notes that the Mali vendor libraries use initial-exec ELF TLS and read `tpidr_el0` directly, which is glibc's TCB under libhybris. Tried, with no change in the crash rate:
+- its patched `libhybris-common` in place of `libtls-padding.so`;
+- `LD_PRELOAD=/lib/aarch64-linux-gnu/libhybris-common.so.1` in `lsc-wrapper`, as that port does;
+- `glibc.rtld.optional_static_tls=65536`;
+- hiding the uinput headset-jack device from libinput.
+
+Workaround: after an abort, `vendor.hwcomposer-3` was left broken and every new compositor died with SIGSEGV. `60-felix.conf` (sourced by `lsc-wrapper` on every start) now restarts the hwcomposer when the compositor was already started in this boot (`/run/felix-lsc-started`). Result: 8 out of 8 boots with an image. In 5 of them the compositor aborted once and came back on the first retry.
+
+Still open: the heap corruption itself (to report upstream with the backtrace).
