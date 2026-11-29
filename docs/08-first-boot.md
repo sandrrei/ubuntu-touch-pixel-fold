@@ -75,7 +75,7 @@ Note: the device boots into **charger mode** (`bootmode:charger`) after a power-
 - **Hall sensor** (`hall_sensor` / `drv5032`):
   - input device `hall effect sensor` (`event2`, group `android_input`, which `phablet` is in) with an `SW_LID` switch: `1` = closed, `0` = open. This is the reliable source.
   - `/sys/devices/platform/hall_sensor/state` is only valid while `enable` is `1`; then it reads `1` = open, `0` = closed. With the sensor disabled it keeps a stale value, which first made it look like the opposite.
-  - `enable` is write-only. Writing `1` creates the input device. Something disables it after boot, most likely the Android sensors HAL, which reads the Hall sensor through AOC. `overlay/system/etc/udev/rules.d/99-felix-hall.rules` sets it to `1` at boot.
+  - `enable` is write-only. Writing `1` creates the input device. The vendor's `/vendor/etc/init/hw/init.felix.rc` writes `enable 0` `on init` (bootmode normal/unknown/factory), after udev switched it on. Fixed with a Halium overlay copy of that file that writes `1` (`overlay/system/usr/share/halium-overlay/vendor/etc/init/hw/init.felix.rc`, bind-mounted by `mount-halium-overlay`). Verified: the input device exists right after boot and qtmir never has to re-enable it.
 
 Clean compositor restart, used for all the tests below:
 
@@ -201,6 +201,6 @@ Findings on the way:
 Device files (google-felix `overlay/`): `/etc/environment` (all `QTMIR_*` variables), `/etc/udev/rules.d/99-felix-hall.rules` (Hall `enable=1` at boot; group `android_input` write access to `enable`, both `bl_power`, panel1 `brightness` and the two touchscreens' `inhibited`).
 
 Still open:
-- The `hall effect sensor` device sometimes disappears and comes back (sensors HAL). The watcher handles it, but the cause is not fixed.
+- ~~The `hall effect sensor` device disappears~~: fixed, the vendor `init.felix.rc` switched it off at boot (see Hall sensor above). `QTMIR_FOLD_ENABLE_PATH` stays as a safety net.
 - Restarting the keyboard server is a workaround; Lomiri should move the OSK surface itself.
 - A failed brightness write is logged once when the display goes off (harmless).
