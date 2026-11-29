@@ -46,6 +46,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - SSH works over USB (RNDIS, `10.15.19.82`).
 - The fold state can be read from the Hall sensor.
 - Wi-Fi connects; installing an app from the OpenStore works (2026-11-29, TechCard).
+- Rear camera: photos and video work in the Camera app. Front camera: black preview (to investigate).
 
 ## Problems found and fixed
 

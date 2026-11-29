@@ -76,7 +76,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 ### Phase 5 — Daily driver & release
 - [ ] Cellular: calls, SMS, mobile data, VoLTE
 - [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
-- [ ] Cameras, GPS, Bluetooth, fingerprint, battery/charging
+- [ ] Cameras (rear works, front black), GPS, Bluetooth, fingerprint, battery/charging
 - [ ] Waydroid
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
@@ -99,7 +99,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Calls / SMS | ❌ |
 | Mobile data | ❌ |
 | eSIM | ❌ |
-| Cameras | ❌ |
+| Cameras | 🟡 (rear: photo and video work; front: black preview) |
 | GPS | ❌ |
 | Fingerprint | ❌ |
 | Waydroid | ❌ |
@@ -251,6 +251,10 @@ The inner panel scans out in portrait while the accelerometer works in the lands
 Opening or closing the phone now moves Lomiri to the other panel within about a second, without restarting the session: lock state, PIN, on-screen keyboard and rotation keep working. A third qtmir patch watches the Hall sensor's lid switch and re-applies the display configuration; the unused panel is switched off and its touchscreen stopped, and the cover follows the brightness setting. Wi-Fi also works: connected and installed my own app, [TechCard](https://github.com/sandrrei/techcard), from the OpenStore. Details in [docs/08-first-boot.md](docs/08-first-boot.md#live-panel-switching-on-foldunfold--working-).
 
 ![Cover panel: OpenStore, TechCard installed from it, and TechCard running](docs/images/13-cover-openstore-techcard.jpg)
+
+The rear camera also works for photos and video in the Camera app; the front camera only shows a black preview.
+
+![Camera app on the cover panel, rear camera](docs/images/14-rear-camera.jpg)
 
 ---
 
