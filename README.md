@@ -95,7 +95,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Fold/unfold switching | ✅ (live, session kept) |
 | Touch | ✅ (both panels) |
 | Wi-Fi | ✅ (connects; OpenStore app install works) |
-| Bluetooth | ❌ |
+| Bluetooth | 🟡 (pairing; A2DP audio to a speaker/headset works; calls over Bluetooth not tested) |
 | Audio | 🟡 (speaker, microphone, volume keys and in-call earpiece work; earpiece is quiet) |
 | Calls / SMS | ✅ (calls in and out, earpiece and microphone; SMS received) |
 | Mobile data | ✅ (LTE) |
@@ -272,6 +272,8 @@ With my SIM in the tray (slot 1), calls work both ways with voice on the earpiec
 - About every second boot the system compositor crashes inside the Mali GPU driver. It has done that since the first boot, and then the screen stayed black. The crash is still there, but the phone now recovers by itself within a few seconds. Finding the real cause in the driver is still open.
 
 Details in [docs/08-first-boot.md](docs/08-first-boot.md#display-cutouts-per-panel).
+
+Bluetooth also works: the phone pairs with my laptop and with a Bluetooth speaker, and YouTube plays through the speaker.
 
 ---
 

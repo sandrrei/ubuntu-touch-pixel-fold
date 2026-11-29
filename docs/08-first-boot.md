@@ -49,6 +49,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - Rear camera: photos and video work in the Camera app. Front camera: black preview (to investigate).
 - Audio: speaker (ringtones, YouTube), microphone and volume keys (2026-11-29).
 - Cellular: calls in and out, SMS, LTE mobile data (2026-11-29).
+- Bluetooth: pairing (laptop, speaker), A2DP audio (2026-11-29).
 
 ## Problems found and fixed
 
@@ -309,3 +310,11 @@ The Pixel 9a port notes that the Mali vendor libraries use initial-exec ELF TLS 
 Workaround: after an abort, `vendor.hwcomposer-3` was left broken and every new compositor died with SIGSEGV. `60-felix.conf` (sourced by `lsc-wrapper` on every start) now restarts the hwcomposer when the compositor was already started in this boot (`/run/felix-lsc-started`). Result: 8 out of 8 boots with an image. In 5 of them the compositor aborted once and came back on the first retry.
 
 Still open: the heap corruption itself (to report upstream with the backtrace).
+
+## Bluetooth
+
+2026-11-29, no changes needed. The phone pairs with a laptop and with a Bluetooth speaker ("JQ-BT", shown as a headset).
+
+With the speaker connected, PulseAudio's `module-bluez5-device` (BlueZ directly, not the Android audio HAL) creates an A2DP sink (`bluez_sink.<address>.a2dp_sink`, s16le stereo 44.1 kHz). The default sink switches to it on its own, and YouTube plays through the speaker.
+
+Not tested yet: calls through a Bluetooth headset (HSP/HFP; the HAL's Bluetooth module is disabled in our `audio_policy_configuration.xml`), and file transfer (OBEX).
