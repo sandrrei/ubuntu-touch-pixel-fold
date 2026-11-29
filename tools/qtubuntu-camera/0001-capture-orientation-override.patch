@@ -1,0 +1,55 @@
+--- a/src/rotationhandler.cpp
++++ b/src/rotationhandler.cpp
+@@ -19,6 +19,8 @@
+ #include <QCameraInfo>
+ #include <QOrientationReading>
+ 
++#include <hybris/properties/properties.h>
++
+ #include "aalcameracontrol.h"
+ #include "aalvideodeviceselectorcontrol.h"
+ 
+@@ -68,6 +70,30 @@
+     }
+ }
+ 
++// The orientation to use for captured images and videos, if it differs from
++// the one used for the viewfinder (aal.camera.orientations.<id>).
++//
++// On a foldable the viewfinder is drawn in Lomiri's native orientation of the
++// active panel, while the HAL expects the capture rotation relative to
++// Android's natural orientation of that panel; the two can differ by 90
++// degrees. Same convention as aal.camera.orientations; -1 if unset.
++static int captureOrientationOverride(const QString &deviceID)
++{
++    QByteArray propertyName =
++        QString("aal.camera.capture_orientations.%1").arg(deviceID).toLocal8Bit();
++
++    char orientationStr[PROP_VALUE_MAX];
++    property_get(propertyName.data(), orientationStr, "");
++
++    bool ok;
++    int orientation = QString(orientationStr).toInt(&ok, /* base */ 10);
++    if (!ok || orientation < 0 || orientation >= 360) {
++        return -1;
++    }
++
++    return orientation;
++}
++
+ int RotationHandler::calculateRotation()
+ {
+     int selectedDevice = m_service->deviceSelector()->selectedDevice();
+@@ -82,7 +108,11 @@
+     }
+ 
+     // Account for camera orientation
+-    rotation -= cameraInfo.orientation();
++    int cameraOrientation = captureOrientationOverride(cameraInfo.deviceName());
++    if (cameraOrientation == -1) {
++        cameraOrientation = cameraInfo.orientation();
++    }
++    rotation -= cameraOrientation;
+ 
+     // Ensure rotation is positive
+     rotation = (rotation + 360) % 360;

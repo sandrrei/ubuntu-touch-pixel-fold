@@ -77,7 +77,8 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Cellular: calls, SMS, mobile data (LTE)
 - [ ] VoLTE
 - [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
-- [ ] Cameras (rear works, front black), GPS, Bluetooth, fingerprint, battery/charging
+- [x] Cameras (rear and front, on both panels)
+- [ ] GPS, fingerprint, battery/charging
 - [ ] Waydroid
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
@@ -100,7 +101,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Calls / SMS | ✅ (calls in and out, earpiece and microphone; SMS received) |
 | Mobile data | ✅ (LTE) |
 | eSIM | ❌ |
-| Cameras | 🟡 (rear: photo and video work; front: black preview) |
+| Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ❌ |
 | Fingerprint | ❌ |
 | Waydroid | ❌ |
@@ -274,6 +275,15 @@ With my SIM in the tray (slot 1), calls work both ways with voice on the earpiec
 Details in [docs/08-first-boot.md](docs/08-first-boot.md#display-cutouts-per-panel).
 
 Bluetooth also works: the phone pairs with my laptop and with a Bluetooth speaker, and YouTube plays through the speaker.
+
+### 2026-11-29 — Both cameras on both panels ✅
+
+The front camera now works too, and photos come out upright from both cameras, folded or open, in any position. Three things were missing:
+- The front camera is one "logical" camera that uses the inner selfie camera when open and the cover's punch-hole camera when folded. It has to be told the fold state, or it stays black.
+- Taking a front photo hung: the JPEG encoder needs the phone maker and model for the photo metadata, and those properties were not set.
+- On the inner panel the preview and the saved photo need different rotation values, and the camera plugin had only one. I added a second one to the plugin ([patch](tools/qtubuntu-camera/0001-capture-orientation-override.patch)); it changes nothing on other phones.
+
+Details in [docs/08-first-boot.md](docs/08-first-boot.md#cameras).
 
 ---
 

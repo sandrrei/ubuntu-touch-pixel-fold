@@ -46,7 +46,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - SSH works over USB (RNDIS, `10.15.19.82`).
 - The fold state can be read from the Hall sensor.
 - Wi-Fi connects; installing an app from the OpenStore works (2026-11-29, TechCard).
-- Rear camera: photos and video work in the Camera app. Front camera: black preview (to investigate).
+- Cameras: rear and front on both panels, photos upright in every position (2026-11-29).
 - Audio: speaker (ringtones, YouTube), microphone and volume keys (2026-11-29).
 - Cellular: calls in and out, SMS, LTE mobile data (2026-11-29).
 - Bluetooth: pairing (laptop, speaker), A2DP audio (2026-11-29).
@@ -318,3 +318,47 @@ Still open: the heap corruption itself (to report upstream with the backtrace).
 With the speaker connected, PulseAudio's `module-bluez5-device` (BlueZ directly, not the Android audio HAL) creates an A2DP sink (`bluez_sink.<address>.a2dp_sink`, s16le stereo 44.1 kHz). The default sink switches to it on its own, and YouTube plays through the speaker.
 
 Not tested yet: calls through a Bluetooth headset (HSP/HFP; the HAL's Bluetooth module is disabled in our `audio_policy_configuration.xml`), and file transfer (OBEX).
+
+## Cameras
+
+2026-11-29. Android exposes two cameras to libhybris: `0` (rear, a logical camera over the wide, ultra-wide and tele sensors) and `1` (front). Camera `1` is also logical: the HAL uses the inner selfie sensor (HAL id 6, "FrontInner") in device state NORMAL and the cover punch-hole sensor (HAL id 5, "FrontOuter") in state FOLDED, as declared in its `deviceStateOrientations` (`0 → 0, 4 → 270`).
+
+### Front camera black: the fold state
+
+Without `system_server` nothing tells the camera service the device state, so camera `1` stayed on the inner sensor and showed black on the cover panel. `felix-fold-camera` follows `SW_LID` on the "hall effect sensor" input device and calls `ICameraService.notifyDeviceStateChange` with `0` (open) or `4` (folded):
+
+```
+lxc-attach -n android -- /system/bin/service call media.camera 21 i64 4
+```
+
+On this Android 16 build it is transaction **21** (19–21 are the oneway calls; 22 returns `fffffffc`). The script repeats the call every minute, in case the camera service restarts.
+
+### Front photos hung: missing product properties
+
+Capturing with the front camera left the Camera app waiting forever. The camera HAL log showed:
+
+```
+snapshot_process_block.cc:762: CompressJpeg failed: INTERNAL: API PropertyProxy returned error: -1
+trying to get property with key: ro.product.product.manufacturer
+```
+
+The front camera's software JPEG encoder reads the EXIF make and model from `ro.product.product.*`. Halium has no product partition, so these were unset. `felix-fold-camera` copies the `ro.product.vendor.*` values into the unset `ro.product.product.*` ones at start.
+
+### Orientation per panel
+
+qtubuntu-camera takes the camera orientation from `aal.camera.orientations.<id>` when it is set, in Qt's convention (the sensor's physical orientation, i.e. `360 − ` Android's value: the rear camera's 90 becomes 270). The Camera app draws the viewfinder in Lomiri's native orientation of the panel. Lomiri's native orientation of the inner panel is portrait (1840×2208, hinge horizontal), 90° off the cover's, so the values differ per panel:
+
+| | Rear (`0`) | Front (`1`) |
+|---|---|---|
+| Folded (viewfinder and photos) | 270 | 90 |
+| Open, viewfinder | 180 | 90 |
+| Open, photos and videos | 270 | 0 |
+
+On the open phone the saved photos need other values than the viewfinder. qtubuntu-camera computes the capture rotation (`RotationHandler::calculateRotation`) as `device orientation − camera orientation`, while the HAL expects it relative to Android's natural orientation of the panel, not Lomiri's. With one value, either the viewfinder or the photos were 90° off. I patched qtubuntu-camera to read a second property, `aal.camera.capture_orientations.<id>`, only for photos and videos, falling back to `aal.camera.orientations.<id>`: [tools/qtubuntu-camera/0001-capture-orientation-override.patch](../tools/qtubuntu-camera/0001-capture-orientation-override.patch). It is built in a noble arm64 container with [tools/qtubuntu-camera/build.sh](../tools/qtubuntu-camera/build.sh), and the resulting `libaalcamera.so` is in the overlay. Tested: photos upright from both cameras, folded and open, with the hinge vertical and horizontal.
+
+`felix-fold-camera` sets both properties on every fold change.
+
+The rear camera's preview on the open phone fills only part of the inner panel. This is expected: the rear sensors sit in the outer half, so held open their image is portrait 9:16 ("fit" in the viewfinder).
+
+Also seen in the camera HAL log, not fixed: no gyroscope or ambient light sensor for the HAL (`Als sensor not initialized`), so capture in low light is slower.
+
