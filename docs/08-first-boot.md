@@ -289,7 +289,7 @@ adb and the USB network needed the cable replugged after every reboot:
 - The selected mode (`/var/lib/usb-moded/usb-moded.ini`, `rndis_adb`, PID 0005 with adb) was only applied on the next cable event.
 - Rebinding the UDC alone brought the network back but re-enumerated the same RNDIS-only gadget.
 
-`felix-usb-reconnect` waits until 40 s after boot, reads the selected mode (`com.meego.usb_moded.get_config`), and if it has adb applies it with `set_mode`. It switches directly: going through `charging_only` stops the developer-mode services and closed the Lomiri session that had just started. With Developer Mode off the selected mode has no adb and nothing is changed.
+`felix-usb-reconnect` waits until 40 s after boot, reads the selected mode (`com.meego.usb_moded.get_config`) and applies it with `set_mode` when it differs from the current one: `rndis_adb` with Developer Mode on, `rndis` with it off. With Developer Mode off this also stops the rescue SSH that `developer_mode` runs on USB (`10.15.19.82:8022`). It switches directly: going through `charging_only` closed the Lomiri session that had just started. Tested with Developer Mode on and off.
 
 ## System compositor abort at boot
 
