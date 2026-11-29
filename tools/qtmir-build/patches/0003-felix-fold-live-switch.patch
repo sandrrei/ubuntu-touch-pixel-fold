@@ -1,0 +1,263 @@
+felix: foldable panels - switch panels live on fold/unfold
+
+With QTMIR_FOLDABLE_PANELS=1, ScreensController starts a small thread that
+watches SW_LID on the input device named QTMIR_FOLD_INPUT_NAME (default
+"hall effect sensor"). When the lid state changes (after 300 ms to let the
+hinge settle), it takes the current display configuration, runs it through
+qtmir::DisplayConfigurationPolicy (which picks the panel from the same switch,
+see 0001-felix-foldable-panels.patch) and applies it with
+set_base_configuration().
+
+Only one watcher runs per process. After each switch it runs
+QTMIR_FOLD_SWITCH_COMMAND (if set) with /bin/sh; felix uses it to restart the
+on-screen keyboard server, whose surface otherwise stays on the old panel.
+
+If the device is missing (Hall sensor disabled), it writes "1" to
+QTMIR_FOLD_ENABLE_PATH (if set) and retries every 2 s.
+Logged as "qtmir.fold: watching ..." and "qtmir.fold: lid open|closed, ...".
+
+Needs 0001-felix-foldable-panels.patch. Against qtmir ubports/24.04-2.x.
+---
+diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserver/screenscontroller.cpp
+--- a/src/platforms/mirserver/screenscontroller.cpp
++++ b/src/platforms/mirserver/screenscontroller.cpp
+@@ -17,6 +17,7 @@
+ #include "screenscontroller.h"
+ #include "platformscreen.h"
+ #include "screensmodel.h"
++#include "qtmir/displayconfigurationpolicy.h"
+ 
+ // Mir
+ #include <mir/graphics/display.h>
+@@ -24,8 +25,180 @@
+ #include <mir/shell/display_configuration_controller.h>
+ #include <mir/geometry/point.h>
+ 
++// fold watcher
++#include <QByteArray>
++#include <QDebug>
++#include <atomic>
++#include <chrono>
++#include <functional>
++#include <thread>
++#include <fcntl.h>
++#include <poll.h>
++#include <unistd.h>
++#include <sys/ioctl.h>
++#include <sys/wait.h>
++#include <linux/input.h>
++
+ namespace mg = mir::graphics;
+ 
++namespace qtmir { bool qtmirFoldablePanels(); }
++
++// Foldables (QTMIR_FOLDABLE_PANELS=1): watch the lid switch of the Hall sensor
++// input device and re-apply the display configuration when the phone is folded
++// or unfolded, so the shell moves to the panel that is now in front.
++// DisplayConfigurationPolicy picks the panel from the same switch.
++class FoldWatcher
++{
++public:
++    explicit FoldWatcher(std::function<void()> onFoldChanged)
++        : m_onFoldChanged(std::move(onFoldChanged))
++    {
++        s_instances++;
++        m_thread = std::thread([this] { run(); });
++    }
++
++    ~FoldWatcher()
++    {
++        m_stop = true;
++        if (m_thread.joinable())
++            m_thread.join();
++        s_instances--;
++    }
++
++    // one watcher per process is enough (and two would reconfigure twice)
++    static bool running() { return s_instances > 0; }
++
++private:
++    static int openLidDevice()
++    {
++        const QByteArray wanted = qEnvironmentVariableIsSet("QTMIR_FOLD_INPUT_NAME")
++            ? qgetenv("QTMIR_FOLD_INPUT_NAME") : QByteArrayLiteral("hall effect sensor");
++        for (int i = 0; i < 32; i++) {
++            const QByteArray dev = "/dev/input/event" + QByteArray::number(i);
++            const int fd = ::open(dev.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++            if (fd < 0)
++                continue;
++            char name[256] = {0};
++            if (::ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && wanted == name) {
++                qInfo().nospace() << "qtmir.fold: watching " << dev;
++                return fd;
++            }
++            ::close(fd);
++        }
++        return -1;
++    }
++
++    static int lidState(int fd)
++    {
++        unsigned char sw[(SW_MAX + 7) / 8] = {0};
++        if (::ioctl(fd, EVIOCGSW(sizeof(sw)), sw) < 0)
++            return -1;
++        return (sw[SW_LID / 8] & (1 << (SW_LID % 8))) ? 1 : 0;
++    }
++
++    // QTMIR_FOLD_ENABLE_PATH: a sysfs file that switches the sensor on with "1"
++    // (felix: /sys/devices/platform/hall_sensor/enable).
++    static void enableSensor()
++    {
++        static const QByteArray path = qgetenv("QTMIR_FOLD_ENABLE_PATH");
++        if (path.isEmpty())
++            return;
++        const int fd = ::open(path.constData(), O_WRONLY | O_CLOEXEC);
++        if (fd < 0)
++            return;
++        if (::write(fd, "1", 1) == 1)
++            qInfo().nospace() << "qtmir.fold: re-enabled " << path;
++        ::close(fd);
++    }
++
++    // QTMIR_FOLD_SWITCH_COMMAND: a shell command run after each panel switch
++    // (felix: restart the on-screen keyboard server, whose surface otherwise
++    // stays on the old panel).
++    void runSwitchCommand()
++    {
++        static const QByteArray command = qgetenv("QTMIR_FOLD_SWITCH_COMMAND");
++        if (command.isEmpty())
++            return;
++        sleepFor(1500);     // let the shell move to the new screen first
++        if (m_stop)
++            return;
++        qInfo().nospace() << "qtmir.fold: running " << command;
++        const pid_t pid = ::fork();
++        if (pid == 0) {
++            if (::fork() == 0) {    // detach, so the child is not left as a zombie
++                ::execl("/bin/sh", "sh", "-c", command.constData(), static_cast<char*>(nullptr));
++            }
++            ::_exit(0);
++        }
++        if (pid > 0)
++            ::waitpid(pid, nullptr, 0);
++    }
++
++    void sleepFor(int ms)
++    {
++        for (int i = 0; i < ms / 100 && !m_stop; i++)
++            std::this_thread::sleep_for(std::chrono::milliseconds(100));
++    }
++
++    void run()
++    {
++        int fd = -1;
++        int last = -1;
++        while (!m_stop) {
++            if (fd < 0) {
++                fd = openLidDevice();
++                if (fd < 0) {
++                    // The Hall sensor was disabled (felix: by the Android sensors
++                    // HAL); switch it back on if we are told how, then retry.
++                    enableSensor();
++                    sleepFor(2000);
++                    continue;
++                }
++                last = lidState(fd);
++            }
++
++            pollfd pfd{fd, POLLIN, 0};
++            const int r = ::poll(&pfd, 1, 500);
++            if (r < 0 || (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))) {
++                ::close(fd);            // device went away
++                fd = -1;
++                continue;
++            }
++            if (r == 0)
++                continue;
++
++            bool lidEvent = false;
++            input_event ev;
++            while (::read(fd, &ev, sizeof(ev)) == sizeof(ev)) {
++                if (ev.type == EV_SW && ev.code == SW_LID)
++                    lidEvent = true;
++            }
++            if (!lidEvent)
++                continue;
++
++            // let the hinge settle, then use the final state
++            sleepFor(300);
++            const int now = lidState(fd);
++            if (now < 0 || now == last)
++                continue;
++            last = now;
++            qInfo().nospace() << "qtmir.fold: lid " << (now ? "closed" : "open")
++                              << ", re-applying display configuration";
++            m_onFoldChanged();
++            runSwitchCommand();
++        }
++        if (fd >= 0)
++            ::close(fd);
++    }
++
++    std::function<void()> m_onFoldChanged;
++    std::atomic<bool> m_stop{false};
++    std::thread m_thread;
++    static std::atomic<int> s_instances;
++};
++
++std::atomic<int> FoldWatcher::s_instances{0};
++
+ ScreensController::ScreensController(const std::shared_ptr<ScreensModel> &model,
+         const std::shared_ptr<mir::graphics::Display> &display,
+         const std::shared_ptr<mir::shell::DisplayConfigurationController> &controller,
+@@ -35,8 +208,23 @@
+     , m_display(display)
+     , m_displayConfigurationController(controller)
+ {
++    if (qtmir::qtmirFoldablePanels() && m_display && m_displayConfigurationController
++        && !FoldWatcher::running()) {
++        m_foldWatcher.reset(new FoldWatcher([this] {
++            auto displayConfiguration = m_display->configuration();
++            qtmir::DisplayConfigurationPolicy policy;
++            policy.apply_to(*displayConfiguration);
++            if (!displayConfiguration->valid()) {
++                qWarning("qtmir.fold: new display configuration is not valid");
++                return;
++            }
++            m_displayConfigurationController->set_base_configuration(std::move(displayConfiguration));
++        }));
++    }
+ }
+ 
++ScreensController::~ScreensController() = default;
++
+ qtmir::ScreenConfigurationList ScreensController::configuration()
+ {
+     qtmir::ScreenConfigurationList list;
+diff -ru a/src/platforms/mirserver/screenscontroller.h b/src/platforms/mirserver/screenscontroller.h
+--- a/src/platforms/mirserver/screenscontroller.h
++++ b/src/platforms/mirserver/screenscontroller.h
+@@ -28,6 +28,7 @@
+ #include <memory>
+ 
+ class ScreensModel;
++class FoldWatcher;
+ 
+ namespace mir {
+     namespace graphics { class Display; }
+@@ -44,6 +45,7 @@
+                                const std::shared_ptr<mir::graphics::Display> &display,
+                                const std::shared_ptr<mir::shell::DisplayConfigurationController> &controller,
+                                QObject *parent = 0);
++    ~ScreensController() override;
+ 
+     qtmir::ScreenConfigurationList configuration();
+     bool setConfiguration(const qtmir::ScreenConfigurationList &newConfig);
+@@ -55,6 +57,7 @@
+     const std::shared_ptr<ScreensModel> m_screensModel;
+     const std::shared_ptr<mir::graphics::Display> m_display;
+     const std::shared_ptr<mir::shell::DisplayConfigurationController> m_displayConfigurationController;
++    std::unique_ptr<FoldWatcher> m_foldWatcher;
+ };
+ 
+ #endif // SCREENSCONTROLLER_H

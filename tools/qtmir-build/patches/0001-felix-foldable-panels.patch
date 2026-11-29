@@ -12,17 +12,26 @@ Fold state: SW_LID of the input device named QTMIR_FOLD_INPUT_NAME (default
 QTMIR_FOLD_STATE_CLOSED, default "0"). The value read is logged as
 "qtmir.fold: ...".
 
+The unused panel is also switched off physically: QTMIR_INNER_PANEL_POWER
+and QTMIR_COVER_PANEL_POWER name a sysfs file (felix: the panel backlight
+bl_power) that gets "0" for the active panel and "4" for the other one,
+because the Mir power_mode does not reach the panel on the Android platform.
+Its touchscreen is stopped too, through the kernel "inhibited" attribute of
+the input device named QTMIR_INNER_TOUCH_NAME / QTMIR_COVER_TOUCH_NAME.
+
 Against qtmir ubports/24.04-2.x (59ab057).
 ---
 diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
 --- a/src/platforms/mirserver/displayconfigurationpolicy.cpp
 +++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp
-@@ -24,6 +24,14 @@
+@@ -24,6 +24,16 @@
  
  #include <qglobal.h>
  #include <QByteArray>
 +#include <QDebug>
++#include <QDir>
 +#include <QFile>
++#include <QStringList>
 +
 +// fold state (evdev lid switch)
 +#include <fcntl.h>
@@ -32,7 +41,7 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
  
  #define ENV_GRID_UNIT_PX "GRID_UNIT_PX"
  #define DEFAULT_GRID_UNIT_PX 8
-@@ -45,6 +53,79 @@
+@@ -45,6 +55,122 @@
  
  } // namespace
  
@@ -97,6 +106,49 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
 +    return true;
 +}
 +
++// Physically switch a panel on or off. Mir's power_mode for an unused output
++// does not reach the panel through the nested/Android stack, so the unused
++// panel kept showing the system compositor's image. QTMIR_INNER_PANEL_POWER and
++// QTMIR_COVER_PANEL_POWER name a sysfs file (felix: the panels' backlight
++// bl_power) that takes "0" for on and "4" (FB_BLANK_POWERDOWN) for off.
++void setPanelPower(const char *envName, bool on)
++{
++    const QByteArray path = qgetenv(envName);
++    if (path.isEmpty())
++        return;
++    QFile f(QString::fromLocal8Bit(path));
++    if (!f.open(QIODevice::WriteOnly)) {
++        qWarning().nospace() << "qtmir.fold: cannot write " << path;
++        return;
++    }
++    f.write(on ? "0" : "4");
++}
++
++// Stop or resume a panel's touchscreen, so touching the panel that is not in
++// use does nothing. QTMIR_INNER_TOUCH_NAME and QTMIR_COVER_TOUCH_NAME name the
++// input devices (felix: fst2, fts_ext); the kernel "inhibited" attribute
++// stops their events without closing them.
++void setTouchEnabled(const char *envName, bool enabled)
++{
++    const QByteArray name = qgetenv(envName);
++    if (name.isEmpty())
++        return;
++    QDir input(QStringLiteral("/sys/class/input"));
++    const QStringList devices = input.entryList({QStringLiteral("input*")}, QDir::Dirs | QDir::NoDotAndDotDot);
++    for (const QString &dev : devices) {
++        QFile nameFile(input.filePath(dev + QStringLiteral("/name")));
++        if (!nameFile.open(QIODevice::ReadOnly) || nameFile.readAll().trimmed() != name)
++            continue;
++        QFile inhibited(input.filePath(dev + QStringLiteral("/inhibited")));
++        if (!inhibited.open(QIODevice::WriteOnly)) {
++            qWarning().nospace() << "qtmir.fold: cannot write " << inhibited.fileName();
++            return;
++        }
++        inhibited.write(enabled ? "0" : "1");
++        return;
++    }
++}
++
 +} // namespace
 +
 +// true when folded (cover panel in use). Unknown state = unfolded.
@@ -112,7 +164,7 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
  struct DisplayConfigurationPolicy::Private
  {
      Private()
-@@ -89,6 +170,42 @@
+@@ -89,6 +215,55 @@
              }
          });
  
@@ -149,6 +201,19 @@ diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platform
 +                    qInfo().nospace() << "qtmir.fold: using output " << output.id.as_value()
 +                                      << (folded ? " (cover)" : " (inner)");
 +            });
++        const bool coverActive = found && folded;
++        // switch the active panel on first, then the other one off
++        if (coverActive) {
++            setPanelPower("QTMIR_COVER_PANEL_POWER", true);
++            setTouchEnabled("QTMIR_COVER_TOUCH_NAME", true);
++            setPanelPower("QTMIR_INNER_PANEL_POWER", false);
++            setTouchEnabled("QTMIR_INNER_TOUCH_NAME", false);
++        } else {
++            setPanelPower("QTMIR_INNER_PANEL_POWER", true);
++            setTouchEnabled("QTMIR_INNER_TOUCH_NAME", true);
++            setPanelPower("QTMIR_COVER_PANEL_POWER", false);
++            setTouchEnabled("QTMIR_COVER_TOUCH_NAME", false);
++        }
 +        return;
 +    }
 +

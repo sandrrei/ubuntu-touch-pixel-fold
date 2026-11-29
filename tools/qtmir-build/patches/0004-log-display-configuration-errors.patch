@@ -1,0 +1,27 @@
+MirDisplayConfigurationObserver: log display configuration failures
+
+Mir reports a rejected display configuration through configuration_failed()
+and then silently restores the previous one. qtmir ignored it, so a failed
+reconfiguration left no trace. Log the error (and catastrophic errors).
+
+Against qtmir ubports/24.04-2.x.
+---
+diff -ru a/src/platforms/mirserver/mirdisplayconfigurationobserver.cpp b/src/platforms/mirserver/mirdisplayconfigurationobserver.cpp
+--- a/src/platforms/mirserver/mirdisplayconfigurationobserver.cpp
++++ b/src/platforms/mirserver/mirdisplayconfigurationobserver.cpp
+@@ -57,11 +57,13 @@
+ }
+ 
+ void MirDisplayConfigurationObserver::configuration_failed(const std::shared_ptr<const mg::DisplayConfiguration> &,
+-                                                           const std::exception &)
++                                                           const std::exception &error)
+ {
++    qCWarning(QTMIR_SCREENS) << "MirDisplayConfigurationObserver::configuration_failed:" << error.what();
+ }
+ 
+ void MirDisplayConfigurationObserver::catastrophic_configuration_error(const std::shared_ptr<const mg::DisplayConfiguration> &,
+-                                                                       const std::exception &)
++                                                                       const std::exception &error)
+ {
++    qCCritical(QTMIR_SCREENS) << "MirDisplayConfigurationObserver::catastrophic_configuration_error:" << error.what();
+ }
