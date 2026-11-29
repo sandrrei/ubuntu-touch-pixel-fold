@@ -45,6 +45,7 @@ To go back to Android, use the Android 16 procedure in [02](02-android-halium-ba
 - Lomiri shows the setup wizard, the app drawer and the on-screen keyboard.
 - SSH works over USB (RNDIS, `10.15.19.82`).
 - The fold state can be read from the Hall sensor.
+- Wi-Fi connects; installing an app from the OpenStore works (2026-11-29, TechCard).
 
 ## Problems found and fixed
 
@@ -168,8 +169,37 @@ Device changes (all in [google-felix](https://github.com/sandrrei/google-felix) 
 | `/usr/lib/systemd/user/maliit-server.service.d/felix-restart.conf` | keep retrying the keyboard server |
 | `/etc/default/lsc-wrapper.d/60-felix.conf` | `export MIR_SERVER_DISPLAY_CONFIG=sidebyside` |
 
-Next:
-1. Switch panels live on fold/unfold: watch the Hall sensor in qtmir and re-apply the display configuration. `hall_sensor/enable` must stay `1`.
+Next (done, see below):
+1. ~~Switch panels live on fold/unfold~~: watch the Hall sensor in qtmir and re-apply the display configuration. `hall_sensor/enable` must stay `1`.
 2. ~~Fix the inner panel's native orientation.~~ Done, see above. The panel scans out in portrait (1840×2208), but the inner screen is used in landscape (hinge vertical), which is also the accelerometer's reference. Held normally, the sensor reports "top up", Lomiri keeps the panel's native portrait layout, and the UI top ends up on the left edge (photo above). The fix is to report a landscape native orientation for the inner panel, as the `focal_-_foldable` qtmir branch does ("PlatformScreen: allow overriding native orientation"), so Lomiri rotates the shell by 90°.
 3. Boot splash is off-centre on the inner panel.
 4. Ship qtmir as a proper package instead of an overlay file.
+
+
+### Live panel switching on fold/unfold — working ✅
+
+2026-11-29. Folding or unfolding the phone with Lomiri running moves the shell to the other panel within about a second, keeping the session (lock state, PIN, apps).
+
+[`0003-felix-fold-live-switch.patch`](../tools/qtmir-build/patches/0003-felix-fold-live-switch.patch):
+- A thread in `ScreensController` watches `SW_LID` on the `hall effect sensor` input device. On a change (300 ms debounce) it takes the current configuration, runs it through `DisplayConfigurationPolicy` (0001) and applies it with `set_base_configuration()`. `ScreensModel` then drops the old screen and adds the new one, like a monitor hotplug.
+- Only one watcher per process.
+- If the input device disappears (the Android sensors HAL switches the Hall sensor off), it writes `1` to `QTMIR_FOLD_ENABLE_PATH` and retries every 2 s.
+- After each switch it runs `QTMIR_FOLD_SWITCH_COMMAND` (felix: `systemctl --user restart maliit-server`). The on-screen keyboard's surface otherwise stays on the old panel: it types, but is invisible.
+- While folded it copies the brightness of `QTMIR_BRIGHTNESS_SOURCE` (panel0, the only backlight repowerd drives) to `QTMIR_COVER_BRIGHTNESS` (panel1), scaled. Otherwise the power key turns the display on but the cover stays at brightness 0 (black); only touching it lit it.
+
+0001 additions: the unused panel is switched off physically (`bl_power` 4 via `QTMIR_INNER_PANEL_POWER` / `QTMIR_COVER_PANEL_POWER`; Mir's `power_mode` does not reach the panel on the Android platform, so the cover kept showing a mirrored copy of the inner UI) and its touchscreen is stopped (`inhibited` via `QTMIR_INNER_TOUCH_NAME=fst2` / `QTMIR_COVER_TOUCH_NAME=fts_ext`), because touching the dark cover still moved the inner UI.
+
+[`0004-log-display-configuration-errors.patch`](../tools/qtmir-build/patches/0004-log-display-configuration-errors.patch): qtmir ignored `configuration_failed()`, so a rejected configuration (Mir silently restores the previous one) left no trace. Now logged.
+
+Findings on the way:
+- The first live-switch attempt looked rejected ("old configuration came back"). It was not Mir: the test ran with the Hall sensor disabled and a half-restarted session. With a clean restart (`~/felix-restart.sh`, which also resets the failed `lomiri-full-greeter`/`maliit-server` units) it works.
+- Keeping both panels `used` in Mir and only hiding one from the shell does not work: the nested display creates one surface per group of overlapping outputs (`calculate_best_outputs()`), so with both at (0,0) only the larger panel gets a display buffer and Lomiri crashes.
+- `/sys/class/backlight/panel0-backlight` = inner (DSI `1c2c0000`), `panel1-backlight` = cover (DSI `1c2d0000`). OLED: brightness 0 is black; `bl_power` 4 switches the panel off.
+- `/sys/class/input/inputN/inhibited` (kernel 6.1) stops a touchscreen's events without closing it.
+
+Device files (google-felix `overlay/`): `/etc/environment` (all `QTMIR_*` variables), `/etc/udev/rules.d/99-felix-hall.rules` (Hall `enable=1` at boot; group `android_input` write access to `enable`, both `bl_power`, panel1 `brightness` and the two touchscreens' `inhibited`).
+
+Still open:
+- The `hall effect sensor` device sometimes disappears and comes back (sensors HAL). The watcher handles it, but the cause is not fixed.
+- Restarting the keyboard server is a workaround; Lomiri should move the OSK surface itself.
+- A failed brightness write is logged once when the display goes off (harmless).

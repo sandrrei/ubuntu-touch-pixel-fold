@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 runs Lomiri on one panel at a time** (inner when open, cover when closed) on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. Next: live switching on fold/unfold. No public images yet.
+> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -60,14 +60,14 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Lomiri running (both panels detected)
 - [x] Normal phone/tablet shell with on-screen keyboard (patched qtmir, one panel at a time)
 - [x] Touch input (inner panel needs a calibration matrix, done)
-- [ ] Wi-Fi (hardware detected, connection not tested yet)
+- [x] Wi-Fi (connects; installing an app from the OpenStore works)
 - [ ] Audio
 - [ ] **Milestone:** first public demo video
 
 ### Phase 4 — Foldable support (core goal)
 - [x] Read the fold state (Hall sensor, `/sys/devices/platform/hall_sensor/state`)
 - [x] Pick the cover or inner display from the fold state at session start (qtmir patch)
-- [ ] Switch between cover and inner display live on fold/unfold
+- [x] Switch between cover and inner display live on fold/unfold
 - [ ] Tablet / convergence layout on the inner display
 - [x] Correct orientation on both panels
 - [ ] Correct scaling (grid units) per display
@@ -91,9 +91,9 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | SSH over USB | ✅ |
 | Display (cover) | ✅ (used when closed) |
 | Display (inner) | ✅ (used when open) |
-| Fold/unfold switching | 🟡 (at session start only) |
+| Fold/unfold switching | ✅ (live, session kept) |
 | Touch | ✅ (both panels) |
-| Wi-Fi | 🟡 (detected, not tested) |
+| Wi-Fi | ✅ (connects; OpenStore app install works) |
 | Bluetooth | ❌ |
 | Audio | ❌ |
 | Calls / SMS | ❌ |
@@ -245,6 +245,10 @@ The inner panel scans out in portrait while the accelerometer works in the lands
 ![Inner panel upright: landscape (hinge vertical) and portrait](docs/images/11-inner-panel-upright.jpg)
 
 ![Inner panel after login: home screen with the launcher, landscape and portrait](docs/images/12-inner-panel-home.jpg)
+
+### 2026-11-29 — Live fold/unfold switching ✅
+
+Opening or closing the phone now moves Lomiri to the other panel within about a second, without restarting the session: lock state, PIN, on-screen keyboard and rotation keep working. A third qtmir patch watches the Hall sensor's lid switch and re-applies the display configuration; the unused panel is switched off and its touchscreen stopped, and the cover follows the brightness setting. Wi-Fi also works: connected and installed an app from the OpenStore. Details in [docs/08-first-boot.md](docs/08-first-boot.md#live-panel-switching-on-foldunfold--working-).
 
 ---
 

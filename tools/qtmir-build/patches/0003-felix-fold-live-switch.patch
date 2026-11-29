@@ -12,6 +12,11 @@ Only one watcher runs per process. After each switch it runs
 QTMIR_FOLD_SWITCH_COMMAND (if set) with /bin/sh; felix uses it to restart the
 on-screen keyboard server, whose surface otherwise stays on the old panel.
 
+While folded, it also copies the brightness of QTMIR_BRIGHTNESS_SOURCE (a
+backlight directory, the one repowerd drives) to QTMIR_COVER_BRIGHTNESS,
+scaled to its range, every 500 ms. Otherwise the cover panel stays black when
+the power key turns the display back on.
+
 If the device is missing (Hall sensor disabled), it writes "1" to
 QTMIR_FOLD_ENABLE_PATH (if set) and retries every 2 s.
 Logged as "qtmir.fold: watching ..." and "qtmir.fold: lid open|closed, ...".
@@ -29,7 +34,7 @@ diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserv
  
  // Mir
  #include <mir/graphics/display.h>
-@@ -24,8 +25,180 @@
+@@ -24,8 +25,224 @@
  #include <mir/shell/display_configuration_controller.h>
  #include <mir/geometry/point.h>
  
@@ -37,6 +42,7 @@ diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserv
 +#include <QByteArray>
 +#include <QDebug>
 +#include <atomic>
++#include <cstdlib>
 +#include <chrono>
 +#include <functional>
 +#include <thread>
@@ -142,6 +148,46 @@ diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserv
 +            ::waitpid(pid, nullptr, 0);
 +    }
 +
++    static long readNumber(const QByteArray &path)
++    {
++        const int fd = ::open(path.constData(), O_RDONLY | O_CLOEXEC);
++        if (fd < 0)
++            return -1;
++        char buf[32] = {0};
++        const ssize_t n = ::read(fd, buf, sizeof(buf) - 1);
++        ::close(fd);
++        return n > 0 ? std::strtol(buf, nullptr, 10) : -1;
++    }
++
++    // While folded, copy the brightness of QTMIR_BRIGHTNESS_SOURCE (a backlight
++    // directory; felix: panel0, the only one repowerd drives) to
++    // QTMIR_COVER_BRIGHTNESS (felix: panel1), scaled to its range. Without it
++    // the cover panel stays at brightness 0 (black) when the power key turns
++    // the display back on.
++    static void mirrorBrightness()
++    {
++        static const QByteArray source = qgetenv("QTMIR_BRIGHTNESS_SOURCE");
++        static const QByteArray target = qgetenv("QTMIR_COVER_BRIGHTNESS");
++        if (source.isEmpty() || target.isEmpty())
++            return;
++        const long value = readNumber(source + "/brightness");
++        const long sourceMax = readNumber(source + "/max_brightness");
++        const long targetMax = readNumber(target + "/max_brightness");
++        if (value < 0 || sourceMax <= 0 || targetMax <= 0)
++            return;
++        const long wanted = value * targetMax / sourceMax;
++        if (readNumber(target + "/brightness") == wanted)
++            return;
++        const QByteArray path = target + "/brightness";
++        const int fd = ::open(path.constData(), O_WRONLY | O_CLOEXEC);
++        if (fd < 0)
++            return;
++        const QByteArray text = QByteArray::number(static_cast<qlonglong>(wanted));
++        if (::write(fd, text.constData(), text.size()) != text.size())
++            qWarning().nospace() << "qtmir.fold: cannot write " << path;
++        ::close(fd);
++    }
++
 +    void sleepFor(int ms)
 +    {
 +        for (int i = 0; i < ms / 100 && !m_stop; i++)
@@ -172,8 +218,11 @@ diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserv
 +                fd = -1;
 +                continue;
 +            }
-+            if (r == 0)
++            if (r == 0) {
++                if (last == 1)
++                    mirrorBrightness();
 +                continue;
++            }
 +
 +            bool lidEvent = false;
 +            input_event ev;
@@ -210,7 +259,7 @@ diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserv
  ScreensController::ScreensController(const std::shared_ptr<ScreensModel> &model,
          const std::shared_ptr<mir::graphics::Display> &display,
          const std::shared_ptr<mir::shell::DisplayConfigurationController> &controller,
-@@ -35,8 +208,23 @@
+@@ -35,8 +252,23 @@
      , m_display(display)
      , m_displayConfigurationController(controller)
  {
