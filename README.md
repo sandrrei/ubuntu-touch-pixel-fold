@@ -248,7 +248,9 @@ The inner panel scans out in portrait while the accelerometer works in the lands
 
 ### 2026-11-29 — Live fold/unfold switching ✅
 
-Opening or closing the phone now moves Lomiri to the other panel within about a second, without restarting the session: lock state, PIN, on-screen keyboard and rotation keep working. A third qtmir patch watches the Hall sensor's lid switch and re-applies the display configuration; the unused panel is switched off and its touchscreen stopped, and the cover follows the brightness setting. Wi-Fi also works: connected and installed an app from the OpenStore. Details in [docs/08-first-boot.md](docs/08-first-boot.md#live-panel-switching-on-foldunfold--working-).
+Opening or closing the phone now moves Lomiri to the other panel within about a second, without restarting the session: lock state, PIN, on-screen keyboard and rotation keep working. A third qtmir patch watches the Hall sensor's lid switch and re-applies the display configuration; the unused panel is switched off and its touchscreen stopped, and the cover follows the brightness setting. Wi-Fi also works: connected and installed my own app, [TechCard](https://github.com/sandrrei/techcard), from the OpenStore. Details in [docs/08-first-boot.md](docs/08-first-boot.md#live-panel-switching-on-foldunfold--working-).
+
+![Cover panel: OpenStore, TechCard installed from it, and TechCard running](docs/images/13-cover-openstore-techcard.jpg)
 
 ---
 
