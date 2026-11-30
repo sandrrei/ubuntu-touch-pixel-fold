@@ -292,7 +292,7 @@ Pinned apps that were open when the phone was folded or unfolded disappeared fro
 
 ### 2026-11-29 — Operator name and mobile data icon always shown ✅
 
-Sometimes the status bar showed no operator and no mobile data icon, although calls and data worked. The network indicator had started before the modem was registered and never caught up; restarting it brought the icons back. A small user service now waits for the modem when the indicator starts too early and restarts the indicator once. Details in [docs/08-first-boot.md](docs/08-first-boot.md#operator-and-mobile-data-icons-missing).
+Sometimes the status bar showed no operator and no mobile data icon, although calls and data worked. The network indicator numbers SIMs from the modem path (`/ril_0` → SIM 1, `/ril_1` → SIM 2); I had named them `/slot1` and `/slot2`, so both modems got the same number and the empty eSIM slot could overwrite the SIM's signal icon. Renamed in the oFono config; the icons now show on every boot, and the SIMs are labelled "SIM 1" and "SIM 2". Details in [docs/08-first-boot.md](docs/08-first-boot.md#operator-and-mobile-data-icons-missing).
 
 ### 2026-11-30 — Deep sleep ✅
 
@@ -303,6 +303,10 @@ The phone never suspended: every attempt failed (`suspend_stats`: 0 successes). 
 - Bluetooth: on suspend the kernel sent commands to the virtual Bluetooth device, the Android Bluetooth service took a wakelock for them and cancelled the suspend. Fixed with a one-line kernel patch.
 
 Now it suspends hundreds of times an hour, Bluetooth on or off. Idle, it used about 1.7 % an hour (7 h 40 min, 100 → 87 %, without a SIM). Details in [docs/08-first-boot.md](docs/08-first-boot.md#battery-deep-sleep).
+
+### 2026-11-30 — Louder earpiece in calls ✅
+
+The earpiece was a bit quiet in calls. The amplifier gain for the call path (`voice-handset`, `E AMP PCM Gain`) goes from 9 to 12 in an overlaid `mixer_paths.xml`; other paths are unchanged.
 
 ---
 

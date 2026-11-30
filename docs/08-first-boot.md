@@ -378,11 +378,13 @@ The patch, against `ubports/24.04-2.x` (commit `0bd07c6`, the build on the phone
 
 ## Operator and mobile data icons missing
 
-2026-11-29. Now and then the status bar had no operator name and no mobile data icon. At the same time ofono had `/slot1` registered on LTE with data attached (`list-modems`: `Status = registered`, `Attached = 1`) and NetworkManager showed `slot1:gsm:connected`, so only `lomiri-indicator-network` was behind. Its log kept repeating `Unlock all modems` / `Waiting for modem to be ready "/slot1"` / `"/slot2"` every 15 s (`/slot2` is the eSIM slot: `Online = 1`, `Present = 0`). `systemctl --user restart lomiri-indicator-network.service` brought the icons back.
+2026-11-29/30. Now and then the status bar had no operator name and no mobile data icon, although ofono had the SIM registered on LTE with data attached and NetworkManager showed the modem connected. Restarting `lomiri-indicator-network` sometimes brought the icons back and sometimes not.
 
-So the indicator sometimes starts before the modem is registered and does not pick up the later state. `felix-indicator-network-kick` (user service, wanted by `lomiri-indicator-network.service`) checks ofono's `NetworkRegistration` on every modem when the indicator starts. If none is `registered` or `roaming`, it waits (up to 5 minutes), then restarts the indicator once; if one already is, it does nothing. It logs `restarting it` when it acts. Tested over several reboots: the icons were there every time.
+The indicator did know the modem (`modem.1::status-icon` = `gsm-3g-full`, `status-label` = `MEO` in `org.gtk.Actions.DescribeAll` on `com.lomiri.indicator.network`), but `phone.network-status` listed only the Wi-Fi icon. In `src/indicator/nmofono/wwan/modem.cpp` the modem index comes from the oFono path: `…_0` → index 1 ("SIM 1"), `…_1` → index 2 ("SIM 2"), anything else → index -1 and the path as the SIM label. `root-state.cpp` keeps the status bar icons in a map keyed by that index. With the paths `/slot1` and `/slot2` both modems had index -1, so whichever updated last won: the eSIM slot without a SIM (no icon) or the real SIM.
 
-Not fixed in the indicator itself yet (it should follow the registration change).
+Fix: in `/etc/ofono/binder.d/felix.conf` the slots now use `path = /ril_0` and `path = /ril_1`, the names other Halium ports use. The icons show on every boot (tested over several reboots), and the SIMs are labelled "SIM 1" and "SIM 2". An earlier workaround that restarted the indicator after boot was removed.
+
+The indicator could fall back to the slot order instead of -1 for other paths; worth an upstream issue.
 
 ## Battery: deep sleep
 
@@ -432,4 +434,8 @@ Then flash `boot`, `init_boot`, `vendor_boot`, `vendor_kernel_boot` and `dtbo`. 
 2026-11-30. Waydroid 1.6.3 is installed and the kernel has what it needs (binderfs with `anbox-*` devices, PSI, veth, bridge, masquerade). `waydroid init` asks for `vendor/waydroid_arm64/HALIUM_16.json`, which ota.waydro.id does not have; the newest Halium vendor image is `HALIUM_13` ([waydroid/waydroid#1571](https://github.com/waydroid/waydroid/issues/1571)).
 
 The `HALIUM_13` image does not work on Halium 16: in Halium mode Waydroid bind-mounts the host's `/vendor` libraries as `/vendor_extra`, and the Android 13 HALs fail against the Android 16 ones (`CANNOT LINK EXECUTABLE … cannot locate symbol "_ZN7android8hardware7IBinder14isHostHwBinderEv"`, `memtrack` aborting in `/vendor_extra/lib64/libhidlbase.so`); Android never finishes booting. A Halium 16 Waydroid image is needed (planned).
+
+## Earpiece volume
+
+2026-11-30. The earpiece was a little quiet in calls. Calls use the `voice-handset` path of `/vendor/etc/mixer_paths.xml`, which sets the earpiece amplifier gain `E AMP PCM Gain` to 9 (range 0–20; 0 when the earpiece is idle). Tried live in a call with `amixer -c 0 cset name='E AMP PCM Gain' 10…12`; 12 was right. The overlaid copy in `usr/share/halium-overlay/vendor/etc/mixer_paths.xml` changes only that line. Speakerphone uses another amplifier and path (`voice-speaker`), so it reads 0 there.
 
