@@ -384,3 +384,52 @@ So the indicator sometimes starts before the modem is registered and does not pi
 
 Not fixed in the indicator itself yet (it should follow the registration change).
 
+## Battery: deep sleep
+
+2026-11-29/30. With the screen off the phone stayed awake: `/sys/power/suspend_stats` showed `success:0` and only `failed_freeze` failures. Android's SystemSuspend service (`android.system.suspend-service` in the container) is the one that suspends; `repowerd` and the kernel's `autosleep` do not. Each cause was found with:
+
+- the kernel log at each attempt: `PM: Pending Wakeup Sources: …`, also in `/sys/kernel/wakeup_reasons/last_resume_reason`;
+- the `event_count` and `wakeup_count` of `/sys/class/wakeup/*`, compared before and after 3 minutes with the screen off;
+- `dumpsys suspend_control_internal` in the container (userspace wakelocks);
+- `EPOLLWAKEUP` (`0x20000000`) in `/proc/*/fdinfo/*` of epoll fds, to find which process owns an `epoll…` wakeup source.
+
+| Cause | Symptom | Fix |
+|---|---|---|
+| Modem "always-on" diagnostic logging (`persist.vendor.sys.modem.logging.enable=true`; `ro.debuggable=1` keeps it on) | `s5100_wake_lock`; `umts_dm0` ~5 000 events a minute; 2.2 GB in `/data/vendor/slog` | `setprop persist.vendor.sys.modem.logging.enable false` (from the next modem start), then delete `/data/vendor/slog/*` |
+| `vendor.health-gs201` (battery health HAL): its uevent socket is watched with `EPOLLWAKEUP` and gets the battery events sent on suspend | `Pending Wakeup Sources: epolld4:android.hardwar.NETLINK` | stopped; Ubuntu Touch reads the battery from `/sys/class/power_supply` (UPower) |
+| `fps_hal` (fingerprint HAL) fails to open the sensor and restarts in a loop, through trusty | ~1 000 `fpc_tac` log lines in 30 s | stopped (fingerprint not used yet) |
+| Bluetooth: the HCI core's PM notifier sends commands to the vhci `hci0` (bluebinder → Android BT HAL); the HAL takes `bthal_wakelock`, SystemSuspend aborts, the commands time out | `userspace-abort`; `Bluetooth: hci0: Opcode 0x0c1a failed: -110` 2 s after `PM: suspend entry` | kernel patch: `HCI_QUIRK_NO_SUSPEND_NOTIFIER` for vhci ([kernel/patches](https://github.com/sandrrei/google-felix/tree/main/kernel/patches)) |
+
+`felix-power-tweaks` (system service, after `lxc-android-config.service`) makes sure modem logging stays off and stops `vendor.health-gs201`, `fps_hal`, `gxp_logging`, `edgetpu_logging` (DSP/TPU diagnostic logging) and `nfc_hal_service` (NFC is not used).
+
+Do not make a unit `Wants=lxc@android.service`: Ubuntu Touch starts the container from `lxc-android-config.service`, so that unit exits at once ("Container is already running") and its `lxc-stop` then shuts Android down a minute later (black screen, no compositor).
+
+Result, idle with the screen off, 7 h 40 min without a SIM and with Bluetooth off: 1145 suspends, 131 failures, 100 → 87 % (about 1.7 %/h). After the kernel patch, 3 minutes with Bluetooth on: 21 suspends, the 5 failures all from Wi-Fi (an SSH session was open). The remaining wakeups are mostly Wi-Fi (no Android Wi-Fi framework, so no packet filters while the screen is off) and the `google-charger` / `google-battery` drivers, about every 20 s each.
+
+Screen on, checked: Wi-Fi power save on, CPU governor `sched_pixel`, both panels at 60 Hz, the Pixel power HAL running.
+
+### Kernel updates: modules on the rootfs
+
+Most kernel modules (Wi-Fi `bcmdhd4389`, modem, …) are on the rootfs in `/usr/lib/modules/<kernel release>/`, not in `vendor_kernel_boot`. A kernel commit changes the release (`6.1.145-android14-11-g<hash>`), so flashing only the boot images leaves the phone without Wi-Fi and mobile network. After a kernel rebuild:
+
+```bash
+# laptop: also refresh out/ from the new device tarball, or out/boot.img keeps the old kernel
+./build/prepare-fake-ota.sh out/device_felix.tar.xz ota
+./build/system-image-from-ota.sh ota/ubuntu_command out
+strings out/boot.img | grep -m1 -o '6\.1\.145-android14-11-g[0-9a-f]*'   # must be the new release
+# laptop: copy the new modules to the phone
+R=6.1.145-android14-11-g<hash>
+mkdir /tmp/m && tar -xJf out/device_felix.tar.xz -C /tmp/m system/usr/lib/modules/$R
+tar -C /tmp/m/system/usr/lib/modules -cf /tmp/mods.tar $R && adb push /tmp/mods.tar /home/phablet/
+# phone
+sudo mount -o remount,rw / && sudo tar -C /usr/lib/modules -xf ~/mods.tar && sudo depmod -a $R && sudo mount -o remount,ro /
+```
+
+Then flash `boot`, `init_boot`, `vendor_boot`, `vendor_kernel_boot` and `dtbo`. Mixing releases also shows as `disagrees about version of symbol` in `dmesg`.
+
+## Waydroid
+
+2026-11-30. Waydroid 1.6.3 is installed and the kernel has what it needs (binderfs with `anbox-*` devices, PSI, veth, bridge, masquerade). `waydroid init` asks for `vendor/waydroid_arm64/HALIUM_16.json`, which ota.waydro.id does not have; the newest Halium vendor image is `HALIUM_13` ([waydroid/waydroid#1571](https://github.com/waydroid/waydroid/issues/1571)).
+
+The `HALIUM_13` image does not work on Halium 16: in Halium mode Waydroid bind-mounts the host's `/vendor` libraries as `/vendor_extra`, and the Android 13 HALs fail against the Android 16 ones (`CANNOT LINK EXECUTABLE … cannot locate symbol "_ZN7android8hardware7IBinder14isHostHwBinderEv"`, `memtrack` aborting in `/vendor_extra/lib64/libhidlbase.so`); Android never finishes booting. A Halium 16 Waydroid image is needed (planned).
+

@@ -78,7 +78,8 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [ ] VoLTE
 - [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
 - [x] Cameras (rear and front, on both panels)
-- [ ] GPS, fingerprint, battery/charging
+- [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
+- [ ] GPS, fingerprint, Waydroid (no Halium 16 image yet)
 - [ ] Waydroid
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
@@ -292,6 +293,16 @@ Pinned apps that were open when the phone was folded or unfolded disappeared fro
 ### 2026-11-29 — Operator name and mobile data icon always shown ✅
 
 Sometimes the status bar showed no operator and no mobile data icon, although calls and data worked. The network indicator had started before the modem was registered and never caught up; restarting it brought the icons back. A small user service now waits for the modem when the indicator starts too early and restarts the indicator once. Details in [docs/08-first-boot.md](docs/08-first-boot.md#operator-and-mobile-data-icons-missing).
+
+### 2026-11-30 — Deep sleep ✅
+
+The phone never suspended: every attempt failed (`suspend_stats`: 0 successes). With the screen off it stayed fully awake. Four things kept it up, found one by one from the kernel's "Pending Wakeup Sources" and the wakeup counters:
+- the modem's "always-on" diagnostic logging (on in debug builds), which woke the CPU about 80 times a second and had written 2 GB of logs;
+- Android's battery health service, woken by the battery events the kernel sends on every suspend;
+- the fingerprint service, failing and restarting in a loop;
+- Bluetooth: on suspend the kernel sent commands to the virtual Bluetooth device, the Android Bluetooth service took a wakelock for them and cancelled the suspend. Fixed with a one-line kernel patch.
+
+Now it suspends hundreds of times an hour, Bluetooth on or off. Idle, it used about 1.7 % an hour (7 h 40 min, 100 → 87 %, without a SIM). Details in [docs/08-first-boot.md](docs/08-first-boot.md#battery-deep-sleep).
 
 ---
 
