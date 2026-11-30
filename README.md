@@ -324,6 +324,18 @@ Discussion: [UBports forum — Pixel Fold (felix) porting topic](https://forums.
 - Join the UBports porting channels on Telegram
 - Please share logs (`dmesg`, `journalctl`, `logcat` from Halium) with any bug report
 
+### Upstream contributions
+
+Fixes found while porting felix that are useful beyond this device are sent upstream:
+
+| Project | What | Link |
+|---|---|---|
+| Halium kernel (`kernel-android-common`, `android14-6.1-halium`) | Bluetooth: don't register the HCI suspend notifier for vhci, so the device can suspend with Bluetooth on | [MR !12](https://gitlab.com/ubports/porting/community-ports/android12/generic/kernel-android-common/-/merge_requests/12) |
+| `qtubuntu-camera` | Optional per-camera capture orientation, for devices whose preview and photos need different rotations | [MR !33](https://gitlab.com/ubports/development/core/hybris-support/qtubuntu-camera/-/merge_requests/33) |
+| Lomiri | Launcher keeps pinned apps when the application manager is set again (e.g. on fold/unfold) | [MR !374](https://gitlab.com/ubports/development/core/lomiri/-/merge_requests/374) |
+| `lomiri-indicator-network` | Modems whose oFono path doesn't end in `_0`/`_1` share index -1 and overwrite each other's icon | [Issue #122](https://gitlab.com/ubports/development/core/lomiri-indicator-network/-/work_items/122) |
+| Waydroid | Findings on Halium 16 hosts (no HALIUM_16 vendor channel; HALIUM_13 images don't work) | [waydroid#1571](https://github.com/waydroid/waydroid/issues/1571) |
+
 ## Support
 
 This port is a personal, unpaid project built in my spare time on my own device. If it is useful to you, or you would like to see Ubuntu Touch running well on foldables, you can support the work:
