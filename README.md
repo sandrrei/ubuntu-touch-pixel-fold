@@ -300,7 +300,7 @@ The phone never suspended: every attempt failed (`suspend_stats`: 0 successes). 
 - the modem's "always-on" diagnostic logging (on in debug builds), which woke the CPU about 80 times a second and had written 2 GB of logs;
 - Android's battery health service, woken by the battery events the kernel sends on every suspend;
 - the fingerprint service, failing and restarting in a loop;
-- Bluetooth: on suspend the kernel sent commands to the virtual Bluetooth device, the Android Bluetooth service took a wakelock for them and cancelled the suspend. Fixed with a one-line kernel patch.
+- Bluetooth: on suspend the kernel sent commands to the virtual Bluetooth device, the Android Bluetooth service took a wakelock for them and cancelled the suspend. Fixed with a one-line kernel patch, [submitted upstream](https://gitlab.com/ubports/porting/community-ports/android12/generic/kernel-android-common/-/merge_requests/12).
 
 Now it suspends hundreds of times an hour, Bluetooth on or off. Idle, it used about 1.7 % an hour (7 h 40 min, 100 → 87 %, without a SIM). Details in [docs/08-first-boot.md](docs/08-first-boot.md#battery-deep-sleep).
 
