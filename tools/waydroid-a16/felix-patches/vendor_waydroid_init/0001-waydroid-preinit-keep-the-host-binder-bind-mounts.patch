@@ -1,0 +1,19 @@
+diff --git a/waydroid-preinit/dev_node.cpp b/waydroid-preinit/dev_node.cpp
+index 7a4967d..a9ace8d 100644
+--- a/waydroid-preinit/dev_node.cpp
++++ b/waydroid-preinit/dev_node.cpp
+@@ -81,6 +81,14 @@ namespace DevNode {
+                     continue;
+                 }
+ 
++                // Skip the Halium host's binder nodes (/dev/host_binder,
++                // /dev/host_hwbinder): they come from the host's binderfs and
++                // a mknod()-recreated copy can't be opened (ENXIO), which
++                // breaks the host-AIDL/HIDL passthrough.
++                if (strncmp(mntEntry->mnt_dir, "/dev/host_", 10) == 0) {
++                    continue;
++                }
++
+                 if (stat(mntEntry->mnt_dir, &nodeInfo) == -1) {
+                     Log::warn("stat() failed for {}: {}", mntEntry->mnt_dir, strerror(errno));
+                     continue;

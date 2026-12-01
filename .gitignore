@@ -1,2 +1,4 @@
 private/
 tools/qtmir-build/build.log
+tools/*/build.log
+tools/*/out/

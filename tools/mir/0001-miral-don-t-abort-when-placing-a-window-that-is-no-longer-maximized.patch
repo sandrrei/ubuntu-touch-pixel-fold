@@ -1,0 +1,22 @@
+diff --git a/src/miral/basic_window_manager.cpp b/src/miral/basic_window_manager.cpp
+index b379dcb..d85a1c2 100644
+--- a/src/miral/basic_window_manager.cpp
++++ b/src/miral/basic_window_manager.cpp
+@@ -1250,7 +1250,16 @@ void miral::BasicWindowManager::place_attached_to_zone(
+     }
+ 
+     default:
+-        fatal_error("BasicWindowManager::place_maximized() called for window not in a maximized or attached state");
++        // A window in a display area's attached_windows can have left the
++        // maximized/attached states without being removed from that list yet,
++        // e.g. a client that switched to fullscreen while the outputs were
++        // being reconfigured (a foldable switching panels). There is nothing
++        // to place for it here; aborting the whole shell is far worse than
++        // skipping it.
++        mir::log_warning(
++            "BasicWindowManager::place_attached_to_zone(): window not in a maximized or attached state (%d), skipping",
++            static_cast<int>(info.state()));
++        return;
+     }
+ 
+     // TODO: Maybe remove update_window and update only if the rect has changed?

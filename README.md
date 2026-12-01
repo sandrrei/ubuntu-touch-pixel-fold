@@ -79,8 +79,8 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
 - [x] Cameras (rear and front, on both panels)
 - [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
-- [ ] GPS, fingerprint, Waydroid (no Halium 16 image yet)
-- [ ] Waydroid
+- [ ] GPS, fingerprint
+- [x] Waydroid with Android 16 (own build; camera and rotation not yet)
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
 
@@ -105,7 +105,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ❌ |
 | Fingerprint | ❌ |
-| Waydroid | ❌ |
+| Waydroid | 🟡 (Android 16: display, Play Store, sound, keyboard, fold/unfold; no camera or rotation yet) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
@@ -307,6 +307,29 @@ Now it suspends hundreds of times an hour, Bluetooth on or off. Idle, it used ab
 ### 2026-11-30 — Louder earpiece in calls ✅
 
 The earpiece was a bit quiet in calls. The amplifier gain for the call path (`voice-handset`, `E AMP PCM Gain`) goes from 9 to 12 in an overlaid `mixer_paths.xml`; other paths are unchanged.
+
+### 2026-11-30 — Deep sleep with a SIM, Wi-Fi and Bluetooth on
+
+With a SIM in and Wi-Fi on, the phone was asleep only about 3 % of the time with the screen off. Three more things:
+- Android's SystemSuspend waits up to 40 s before trying again after a few short suspends, and the battery drivers wake the phone every ~15 s, so it mostly waited awake. The backoff is now off (`prop.halium`).
+- Wi-Fi: the chip woke the CPU for all the broadcast traffic on the LAN. A small service now puts it in suspend mode (broadcast/multicast filtered, ARP answered by the chip) while the screen is off, as Android does; messages to an open connection still arrive within seconds.
+- The modem's RIL debug log wrote ~90 KB a minute; it is off now.
+
+With Wi-Fi off it now sleeps about 77 % of the time; Bluetooth is the next thing to look at. Details in [docs/08-first-boot.md](docs/08-first-boot.md#battery-deep-sleep).
+
+### 2026-12-01 — Waydroid with Android 16 ✅
+
+There is no official Waydroid image for Halium 16, so I built one: LineageOS 23.2 (Android 16) from the [WayDroid-ATV](https://github.com/WayDroid-ATV) tree, with the host's GPU stack instead of Mesa. It boots to the Android home screen with the Play Store, sound and the Android keyboard, on both panels. Three changes were needed on top: two libbinder patches that WayDroid-ATV had reverted (Android has to reach the host's gralloc allocator through `/dev/host_binder`), a `waydroid-preinit` fix that kept that node usable, and PulseAudio accepting the Android audio service on its socket. Camera and rotation don't work yet. Details in [docs/08-first-boot.md](docs/08-first-boot.md#waydroid).
+
+![Waydroid: Android 16 home screen and About phone on the cover panel](docs/images/20-waydroid-android16.jpg)
+
+### 2026-12-01 — No PIN prompt on fold/unfold ✅
+
+Folding or unfolding an unlocked phone asked for the PIN again. The new screen gets a new Lomiri shell, and its lock screen started shown. It now takes over the previous lock screen's state: unlocked stays unlocked, locked stays locked ([patch](tools/lomiri-greeter/0001-greeter-keep-the-lock-state-across-panel-switches.patch)). With this, Waydroid also stays open across a fold/unfold.
+
+### Lomiri restarting on a panel switch (in progress)
+
+Switching panels with Waydroid open sometimes restarted the whole session: Mir aborted (`BasicWindowManager::place_maximized() called for window not in a maximized or attached state`) while re-placing a window that had left the maximized state. A Mir patch that skips such a window instead of aborting is being built ([patch](tools/mir/0001-miral-don-t-abort-when-placing-a-window-that-is-no-longer-maximized.patch)).
 
 ---
 

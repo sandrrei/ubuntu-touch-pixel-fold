@@ -408,6 +408,18 @@ Do not make a unit `Wants=lxc@android.service`: Ubuntu Touch starts the containe
 
 Result, idle with the screen off, 7 h 40 min without a SIM and with Bluetooth off: 1145 suspends, 131 failures, 100 → 87 % (about 1.7 %/h). After the kernel patch, 3 minutes with Bluetooth on: 21 suspends, the 5 failures all from Wi-Fi (an SSH session was open). The remaining wakeups are mostly Wi-Fi (no Android Wi-Fi framework, so no packet filters while the screen is off) and the `google-charger` / `google-battery` drivers, about every 20 s each.
 
+### With a SIM, Wi-Fi and Bluetooth on (2026-11-30)
+
+With a SIM in and Wi-Fi on the phone was asleep only ~3 % of the time with the screen off. Measured with `wakeup_count` (who actually woke the phone), the active time of each wakeup source and Android wakelock, and `CLOCK_BOOTTIME − CLOCK_MONOTONIC` (time spent suspended):
+
+| Cause | Symptom | Fix |
+|---|---|---|
+| SystemSuspend's short-suspend backoff (`suspend.short_suspend_backoff_enabled=true`, `max_sleep_time_millis=40000`): after a few suspends shorter than 2 s it waits up to 40 s before trying again | `dumpsys suspend_control_internal`: 195 of 279 suspends short, 131 s suspended against 8721 s of "sleep time between suspends" | `suspend.short_suspend_backoff_enabled=false` in `prop.halium` (loaded after the vendor props; restarting the suspend service instead leaves autosuspend disabled) |
+| Wi-Fi: no packet filters with the screen off (no Android Wi-Fi framework) | `wlan_oob_irq_wake` ~60 wakeups in 3 min, `userspace-abort` | `felix-wifi-suspend`: bcmdhd `SETSUSPENDMODE 1/0` with the screen off/on, sent with the driver's private ioctl (`SIOCDEVPRIVATE+1`); 60 → 6 wakeups, messages on an open TCP connection still arrive within seconds |
+| RIL debug logging (`persist.vendor.ril.log_mask=3`) | `/data/vendor/radio/sit-ril` grows ~90 KB/min | `log_mask 0` (`felix-power-tweaks`) |
+
+Not a problem: the `umts_rfs0` bursts are the modem saving its indication filter (`NASU.IND.FILTER`) to `nv_normal.bin` when the screen turns on or off; the battery drivers' wakeups are short. Result: with Wi-Fi off ~77 % asleep; the next thing is Bluetooth (`bthal_wakelock`/`odm:btbcm` ~40–60 s active in 3 min, the EIR rewritten hundreds of times while OBEX profiles are registered again and again).
+
 Screen on, checked: Wi-Fi power save on, CPU governor `sched_pixel`, both panels at 60 Hz, the Pixel power HAL running.
 
 ### Kernel updates: modules on the rootfs
@@ -431,9 +443,28 @@ Then flash `boot`, `init_boot`, `vendor_boot`, `vendor_kernel_boot` and `dtbo`. 
 
 ## Waydroid
 
-2026-11-30. Waydroid 1.6.3 is installed and the kernel has what it needs (binderfs with `anbox-*` devices, PSI, veth, bridge, masquerade). `waydroid init` asks for `vendor/waydroid_arm64/HALIUM_16.json`, which ota.waydro.id does not have; the newest Halium vendor image is `HALIUM_13` ([waydroid/waydroid#1571](https://github.com/waydroid/waydroid/issues/1571)).
+2026-12-01. Waydroid 1.6.3 runs **Android 16** (LineageOS 23.2) on the Halium 16 host. ota.waydro.id has no `HALIUM_16` vendor image ([waydroid/waydroid#1571](https://github.com/waydroid/waydroid/issues/1571)), and the `HALIUM_13` one fails against the Android 16 host libraries (`cannot locate symbol "_ZN7android8hardware7IBinder14isHostHwBinderEv"`), so the images are built from the [WayDroid-ATV](https://github.com/WayDroid-ATV) `lineage-23.2` manifests (`lineage_waydroid_arm64-bp4a-userdebug`, `TARGET_USE_MESA=false`, GApps included), in a Docker build environment.
 
-The `HALIUM_13` image does not work on Halium 16: in Halium mode Waydroid bind-mounts the host's `/vendor` libraries as `/vendor_extra`, and the Android 13 HALs fail against the Android 16 ones (`CANNOT LINK EXECUTABLE … cannot locate symbol "_ZN7android8hardware7IBinder14isHostHwBinderEv"`, `memtrack` aborting in `/vendor_extra/lib64/libhidlbase.so`); Android never finishes booting. A Halium 16 Waydroid image is needed (planned).
+On a Halium host Waydroid declares the host's gralloc5 (AIDL allocator v2, mapper `@5.0/pixel`) and camera provider in a generated `manifest_host.xml`, bind-mounts the host's `/dev/binder` as `/dev/host_binder` and `/vendor` as `/vendor_extra`, and sets `ro.hardware.gralloc=android`, `ro.hardware.egl=mali`. What was missing:
+
+| Problem | Symptom | Fix |
+|---|---|---|
+| WayDroid-ATV reverted libbinder's host-AIDL passthrough (it breaks Magisk binder hooks) | `Could not find 'aidl/android.hardware.graphics.allocator.IAllocator/default'`; SurfaceFlinger and `activity` never start, the window closes at once | re-apply the two reverted libbinder commits (host-AIDL services via `/dev/host_binder`, pre-A16 servicemanager bridge) |
+| `waydroid-preinit` re-creates every bind-mounted `/dev` node with `mknod`; a copy of a binderfs node can't be opened | `Binder driver '/dev/host_binder' could not be opened. Error: 6 (No such device or address)` | skip `/dev/host_*` in `fixBindMountedNodes` |
+| `TARGET_USE_MESA=false` still parses `external/minigbm`'s `libgbm_mesa_wrapper` | Kati: `libgbm_mesa_wrapper … missing libgbm_mesa` | `ALLOW_MISSING_DEPENDENCIES=true` (the module isn't installed) |
+| The Android audio HAL (user `audioserver`, no cookie) is denied by PulseAudio | `Denied access to client with invalid authentication data`; `The policy configuration does not declare a primary output`, every `AudioTrack` fails with -38 | `auth-anonymous=1` on the native socket (a copy of `touch.pa` generated at every PulseAudio start, see google-felix `pulseaudio.service.d/zz-felix-waydroid.conf`) |
+
+`waydroid init -i <dir>` downloads images into `<dir>` (and overwrites them) unless it is one of the "preinstalled" paths; put the images in `/etc/waydroid-extra/images` (a symlink to a folder in `/home` is enough) and run `waydroid init -f`.
+
+Working: display on both panels, Play Store (WhatsApp installs), network, sound, the Android keyboard, fold/unfold without losing the session. Not yet: the camera (no picture), rotation, and the window keeps the cover panel's size after unfolding until it is closed and reopened. The vendor image also lacks a health HAL, and NFC is not stubbed, so their lazy services are retried every second or two.
+
+## Lock screen on panel switch
+
+Folding or unfolding an unlocked phone asked for the PIN. The panel switch removes the old screen and creates a new Shell, and with it a new Greeter, which starts shown. Not the lid switch (repowerd's lid action is already harmless here) and not a display-off (no `DisplayPowerStateChange` during the switch). The new Greeter wrote `ShellNotifier.greeter.shown = true` before reading the previous state, and LightDM's `authenticated` is not kept after an unlock, so it could not be used either. Fix ([patch](../tools/lomiri-greeter/0001-greeter-keep-the-lock-state-across-panel-switches.patch)): the Greeter first reads the shared `ShellNotifier.greeter.shown` and `LightDMService.greeter.active` (false only when unlocked; it stays true while locked, also with an emergency call over the lock screen) and starts hidden if the previous Greeter was hidden and not active; its two `Binding`s only start writing after that check and don't restore old values when the Greeter is destroyed.
+
+## Lomiri aborts on a panel switch
+
+Switching panels with Waydroid open could restart the whole session: `Mir fatal error: BasicWindowManager::place_maximized() called for window not in a maximized or attached state`, then `lomiri … status=6/ABRT`. On an output change `update_windows_for_outputs()` re-places every window in a display area's `attached_windows`; a window that has left the maximized/attached states but is still in that list reaches the `default:` case of `place_attached_to_zone()`, which calls `fatal_error()`. The [patch](../tools/mir/0001-miral-don-t-abort-when-placing-a-window-that-is-no-longer-maximized.patch) logs a warning and skips the window. Mir (UBports package `mir1` 1.8.3, branch `ubports/24.04-2.x`) is rebuilt with [tools/mir/build.sh](../tools/mir/build.sh).
 
 ## Earpiece volume
 
