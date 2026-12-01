@@ -1,0 +1,26 @@
+Description: scene: skip unused outputs in the output properties cache
+ On a foldable both panels stay connected and the shell switches which one
+ is used. The unused panel kept its place in OutputPropertiesCache, at the
+ same (0,0) as the panel in use and larger, so properties_for() reported
+ windows on it (the first overlapping output). Clients got a window_output
+ event for an output they no longer know ("unknown screen with id 1") and
+ stopped laying out for the new size: existing windows kept the old panel's
+ size after a fold or unfold. Only outputs in use can host windows.
+Author: felix port
+---
+--- a/src/server/scene/output_properties_cache.cpp
++++ b/src/server/scene/output_properties_cache.cpp
+@@ -50,7 +50,12 @@
+     config.for_each_output(
+         [&new_properties](mg::DisplayConfigurationOutput const& output)
+         {
+-            if (output.current_mode_index < output.modes.size())
++            // felix: an unused output (the folded-away panel of a foldable)
++            // stays connected at the same position as the panel in use, so
++            // windows were reported on it and clients that no longer know
++            // that output stopped resizing their windows. Only outputs in
++            // use can host windows.
++            if (output.used && output.current_mode_index < output.modes.size())
+             {
+                 auto const mode = output.modes[output.current_mode_index];
+                 new_properties->emplace_back(OutputProperties {

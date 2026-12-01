@@ -1,0 +1,77 @@
+Description: miral: move windows off outputs that are no longer used
+ On a foldable both panels stay connected and the shell switches which one
+ is used. Windows stayed attached to the unused panel's display area, kept
+ its size and could crash place_attached_to_zone().
+Author: felix port
+---
+--- a/src/miral/basic_window_manager.cpp
++++ b/src/miral/basic_window_manager.cpp
+@@ -701,7 +701,7 @@
+     {
+         for (auto const& area : display_areas)
+         {
+-            if (area->output && area->output->id() == info.output_id())
++            if (area->output && area->output->id() == info.output_id() && area->output->used())
+             {
+                 return area;
+             }
+@@ -710,6 +710,9 @@
+ 
+     for (auto& area : display_areas)
+     {
++        if (area->output && !area->output->used())
++            continue;
++
+         for (auto& area_window : area->attached_windows)
+         {
+             if (area_window == window)
+@@ -724,6 +727,9 @@
+     std::experimental::optional<std::shared_ptr<DisplayArea>> best_area;
+     for (auto& area : display_areas)
+     {
++        if (area->output && !area->output->used())
++            continue;
++
+         auto const intersection = window_rect.intersection_with(area->area).size;
+         auto const intersection_area = intersection.width.as_int() * intersection.height.as_int();
+         if (intersection_area > max_overlap_area)
+@@ -2549,6 +2555,29 @@
+ 
+ void miral::BasicWindowManager::update_windows_for_outputs()
+ {
++    // felix: on a foldable the inner and cover panels are both connected and
++    // the shell switches which one is used. The unused output keeps its
++    // display area, so maximized/attached windows stayed attached to it: they
++    // kept the old panel's size (and resize requests were clamped to it), and
++    // windows that had since left the maximized state stayed in its list and
++    // hit the fatal error in place_attached_to_zone(). Re-attach the windows
++    // of unused outputs to the area they now belong to.
++    for (auto& area : display_areas)
++    {
++        if (!area->output || area->output->used())
++            continue;
++
++        std::vector<Window> windows{area->attached_windows.begin(), area->attached_windows.end()};
++        for (auto const& window : windows)
++        {
++            if (!window)
++                continue;
++
++            auto& info = info_for(window);
++            update_attached_and_fullscreen_sets(info, info.state());
++        }
++    }
++
+     for (auto const& window : fullscreen_surfaces)
+     {
+         if (window)
+@@ -2562,6 +2591,9 @@
+ 
+     for (auto& area : display_areas)
+     {
++        if (area->output && !area->output->used())
++            continue;
++
+         Rectangle zone_rect = area->area;
+ 
+         /// The first pass will modify the application zone as it goes
