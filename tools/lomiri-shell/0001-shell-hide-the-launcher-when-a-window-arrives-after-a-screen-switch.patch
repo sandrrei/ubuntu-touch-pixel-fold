@@ -1,0 +1,27 @@
+diff --git a/qml/Shell.qml b/qml/Shell.qml
+index 1ef7fdc..eda7a3b 100644
+--- a/qml/Shell.qml
++++ b/qml/Shell.qml
+@@ -185,6 +185,22 @@ StyledItem {
+         if (atDesktop && stage && !stage.workspaceEnabled) {
+             stage.closeSpread();
+         }
++        // felix: on a foldable, switching panels creates a new Shell. Its
++        // window list starts empty, so for a moment it looks like the desktop
++        // and the launcher is told to show itself (lockedVisible). The window
++        // that is still open arrives a moment later, but the launcher only
++        // hides on lockedVisible going false if its state change had already
++        // happened, so it stays on screen over the app. Hide it once there is
++        // a window again, after the bindings have settled.
++        if (!atDesktop) {
++            Qt.callLater(function() {
++                console.info("felix-shell: atDesktop=false launcher=" + launcher.state
++                             + " lockedVisible=" + launcher.lockedVisible);
++                if (!shell.atDesktop && !launcher.lockedVisible && launcher.state !== "drawer") {
++                    launcher.hide();
++                }
++            });
++        }
+     }
+ 
+     property real edgeSize: units.gu(settings.edgeDragWidth)

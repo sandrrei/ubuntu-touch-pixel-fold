@@ -1,0 +1,60 @@
+diff --git a/qml/Stage/Stage.qml b/qml/Stage/Stage.qml
+index 9ecd0de..2740c62 100644
+--- a/qml/Stage/Stage.qml
++++ b/qml/Stage/Stage.qml
+@@ -563,7 +563,54 @@ FocusScope {
+         readonly property real windowDecorationHeight: units.gu(3)
+     }
+
+-    Component.onCompleted: priv.updateMainAndSideStageIndexes()
++    Component.onCompleted: {
++        priv.updateMainAndSideStageIndexes();
++        focusAfterScreenSwitchTimer.start();
++    }
++
++    // felix: on a foldable, switching panels destroys the old Stage and
++    // creates this one for the new screen. The surviving window keeps the
++    // old screen's size until something resizes it (picking it in the spread
++    // does), and if Mir no longer reports it focused no delegate takes focus.
++    // A few times after the delegates are created: focus the window of the
++    // app that still has focus in the application manager (shared by all
++    // Stages), and if its surface size doesn't match what this Stage asks
++    // for, ask Mir to resize it. If no app is focused (home screen) or at
++    // boot (no windows), this does nothing.
++    Timer {
++        id: focusAfterScreenSwitchTimer
++        interval: 300
++        repeat: true
++        property int runs: 0
++        onTriggered: {
++            if (++runs >= 3) {
++                stop();
++            }
++            var appId = root.applicationManager ? root.applicationManager.focusedApplicationId : "";
++            if (root.spreadShown || !appId) {
++                return;
++            }
++            var target = priv.focusedAppDelegate;
++            for (var i = 0; !target && i < appRepeater.count; i++) {
++                var d = appRepeater.itemAt(i);
++                if (d && d.appId === appId && !d.minimized) {
++                    d.activate();
++                    target = d;
++                }
++            }
++            if (!target || !target.surface) {
++                return;
++            }
++            var w = Math.round(target.requestedWidth);
++            var h = Math.round(target.requestedHeight);
++            var sz = target.surface.size;
++            console.info("felix-stage: screen switch run " + runs + " appId=" + appId
++                         + " surface=" + sz.width + "x" + sz.height + " requested=" + w + "x" + h);
++            if (w > 0 && h > 0 && (sz.width !== w || sz.height !== h)) {
++                target.surface.resize(w, h);
++            }
++        }
++    }
+
+     Connections {
+         target: panelState
