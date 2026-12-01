@@ -377,3 +377,53 @@ Testing, bug reports and spreading the word help just as much.
 ## License
 
 To be defined (kernel and Android-derived components keep their original licenses).
+
+### Boot splash on the cover panel
+
+`lomiri-system-compositor` turns both panels on at (0,0) during boot, and its
+spinner draws one fullscreen surface per panel. The inner panel's 1840-px-wide
+surface covered the cover panel, so on a folded phone the logo was drawn off
+centre and cut off on the right.
+
+The overlay wraps `/usr/bin/lomiri-system-compositor-spinner`: the wrapper
+reads the lid switch (`felix-fold-state`) and starts the real spinner with
+`-o 2` (cover panel) when folded or `-o 1` (inner panel) when open.
+
+The boot sequence on both panels: the Google logo comes from the bootloader,
+then the spinner takes over while Lomiri starts.
+
+| Google logo, folded | Google logo, open |
+|---|---|
+| ![Google boot logo on the cover panel](docs/images/19-boot-google-cover.jpg) | ![Google boot logo on the inner panel](docs/images/20-boot-google-inner.jpg) |
+
+| Folded, before | Folded, after | Open, after |
+|---|---|---|
+| ![Boot spinner off centre on the cover panel](docs/images/21-boot-spinner-cover-before.jpg) | ![Boot spinner centred on the cover panel](docs/images/22-boot-spinner-cover-after.jpg) | ![Boot spinner centred on the inner panel](docs/images/23-boot-spinner-inner-after.jpg) |
+
+On the inner panel the spinner is drawn in the panel's native (portrait)
+orientation, so it looks rotated when the phone is held in landscape. This is
+how the spinner works on every device; it does not read the rotation sensor.
+
+### Known issue: no GPU acceleration in Waydroid (Android 16)
+
+Android in Waydroid renders in software (ANGLE on SwiftShader), and some apps
+warn that GPU acceleration is not available. `waydroid-init` only recognises
+GPUs with a DRM render node driver; the Mali-G710 of the GS201 uses
+`/dev/mali0`, so it falls back to software rendering.
+
+What was tried (not enabled by default):
+
+1. Force the Mali driver with `/data/misc/waydroid_settings`:
+   `ro.hardware.egl=mali` and `ro.hardware.vulkan=mali`.
+2. The Pixel `libGLES_mali.so` needs a newer `libc++` than the LineageOS 23.2
+   build (`std::__1::__hash_memory`), and `mapper.pixel.so` needs the Pixel
+   `libdmabufheap.so` (`BufferAllocator`). Symlinking the host vendor copies
+   (`/vendor_extra/lib{,64}/...`) through the Waydroid overlay
+   (`/var/lib/waydroid/overlay/vendor/lib{,64}/`) makes the 32- and 64-bit
+   drivers load, and SurfaceFlinger and the composer start.
+3. The Waydroid window then stays black: the frames are not handed to the host
+   compositor. The next step is the Waydroid hwcomposer
+   (`hwcomposer.waydroid.so`) with Pixel gralloc buffers.
+
+Side effect seen while testing: Google Camera aborts in `aion_context.cc`
+(it tries to use the Edge TPU, which is not available in the container).
