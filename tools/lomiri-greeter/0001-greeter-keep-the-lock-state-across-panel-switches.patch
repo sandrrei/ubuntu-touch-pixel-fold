@@ -1,0 +1,59 @@
+diff --git a/qml/Greeter/Greeter.qml b/qml/Greeter/Greeter.qml
+index b00d5e0..968a315 100644
+--- a/qml/Greeter/Greeter.qml
++++ b/qml/Greeter/Greeter.qml
+@@ -168,6 +168,9 @@ Showable {
+         property int currentIndex: Math.max(selectUserIndex, 0)
+         readonly property bool waiting: LightDMService.prompts.count == 0 && !root.forcedUnlock
+         property bool isLockscreen // true when we are locking an active session, rather than first user login
++        // felix: set once Component.onCompleted has looked at the previous
++        // Greeter's state (see there).
++        property bool startupChecked: false
+         readonly property bool secureFingerprint: isLockscreen &&
+                                                   AccountsService.failedFingerprintLogins <
+                                                   root.failedFingerprintLoginsDisableAttempts
+@@ -261,7 +264,21 @@ Showable {
+     }
+ 
+     onForcedUnlockChanged: d.checkForcedUnlock(false /* hideNow */)
+-    Component.onCompleted: d.checkForcedUnlock(true /* hideNow */)
++    Component.onCompleted: {
++        // felix: on a foldable, switching panels removes the old screen and
++        // creates a new Shell, and with it a new Greeter, which starts shown
++        // and so asks for the PIN again. ShellNotifier and LightDMService are
++        // shared by all shells and still hold the previous Greeter's state:
++        // hidden and not active means the user had unlocked the session, so
++        // start hidden too. (LightDM's "authenticated" is not kept after an
++        // unlock, so it can't be used; "active" stays true while locked, also
++        // with an emergency call shown over the lockscreen.)
++        if (!ShellNotifier.greeter.shown && !LightDMService.greeter.active) {
++            root.hideNow();
++        }
++        d.startupChecked = true;
++        d.checkForcedUnlock(true /* hideNow */);
++    }
+ 
+     onLockedChanged: {
+         if (!locked) {
+@@ -560,6 +577,11 @@ Showable {
+         target: ShellNotifier.greeter
+         property: "shown"
+         value: root.shown
++        // felix: don't overwrite the previous Greeter's state before
++        // Component.onCompleted has read it, and keep it when this Greeter
++        // goes away with its screen.
++        when: d.startupChecked
++        restoreMode: Binding.RestoreNone
+     }
+ 
+     Connections {
+@@ -575,6 +597,9 @@ Showable {
+         target: LightDMService.greeter
+         property: "active"
+         value: root.active
++        // felix: see ShellNotifier's Binding above
++        when: d.startupChecked
++        restoreMode: Binding.RestoreNone
+     }
+ 
+     Binding {
