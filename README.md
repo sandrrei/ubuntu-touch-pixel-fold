@@ -80,7 +80,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 - [x] Cameras (rear and front, on both panels)
 - [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
 - [ ] GPS, fingerprint
-- [x] Waydroid with Android 16 (own build; camera and rotation not yet)
+- [x] Waydroid with Android 16 (own build, Mali GPU acceleration; camera not yet)
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
 
@@ -105,7 +105,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ❌ |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: display, Play Store, sound, keyboard, fold/unfold; no camera or rotation yet) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold; no camera yet) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
@@ -404,26 +404,31 @@ On the inner panel the spinner is drawn in the panel's native (portrait)
 orientation, so it looks rotated when the phone is held in landscape. This is
 how the spinner works on every device; it does not read the rotation sensor.
 
-### Known issue: no GPU acceleration in Waydroid (Android 16)
+### Waydroid GPU acceleration
 
-Android in Waydroid renders in software (ANGLE on SwiftShader), and some apps
-warn that GPU acceleration is not available. `waydroid-init` only recognises
-GPUs with a DRM render node driver; the Mali-G710 of the GS201 uses
-`/dev/mali0`, so it falls back to software rendering.
+Android in Waydroid renders with the Mali-G710
+(`GLES: ARM, Mali-G710, OpenGL ES 3.2`), not SwiftShader.
 
-What was tried (not enabled by default):
+Three things were needed:
 
-1. Force the Mali driver with `/data/misc/waydroid_settings`:
-   `ro.hardware.egl=mali` and `ro.hardware.vulkan=mali`.
-2. The Pixel `libGLES_mali.so` needs a newer `libc++` than the LineageOS 23.2
-   build (`std::__1::__hash_memory`), and `mapper.pixel.so` needs the Pixel
-   `libdmabufheap.so` (`BufferAllocator`). Symlinking the host vendor copies
-   (`/vendor_extra/lib{,64}/...`) through the Waydroid overlay
-   (`/var/lib/waydroid/overlay/vendor/lib{,64}/`) makes the 32- and 64-bit
-   drivers load, and SurfaceFlinger and the composer start.
-3. The Waydroid window then stays black: the frames are not handed to the host
-   compositor. The next step is the Waydroid hwcomposer
-   (`hwcomposer.waydroid.so`) with Pixel gralloc buffers.
+1. **Host libraries.** The Pixel `libGLES_mali.so` needs a newer `libc++` than the
+   LineageOS 23.2 image (`std::__1::__hash_memory`), and the Pixel gralloc mapper
+   (`mapper.pixel.so`) needs the Pixel `libdmabufheap.so` (`BufferAllocator`). Both
+   are linked from `/vendor_extra` (the host `/vendor`) through
+   `/var/lib/waydroid/overlay/vendor/lib{,64}/`.
+2. **Mali driver.** `ro.hardware.egl=mali` and `ro.hardware.vulkan=mali` in
+   `waydroid_settings`. `waydroid-init` only recognises GPUs with a DRM render node,
+   and the GS201 Mali uses `/dev/mali0`.
+3. **`ro.hardware.gralloc=android`.** With this value, `hwcomposer.waydroid` hands
+   the GPU buffers to Lomiri over `android_wlegl`. With `default` it copies them
+   through the CPU, and with Pixel gralloc buffers that path showed a black window.
 
-Side effect seen while testing: Google Camera aborts in `aion_context.cc`
-(it tries to use the Edge TPU, which is not available in the container).
+`felix-waydroid-gpu` in the device repo sets all of this before every container
+start (drop-in `waydroid-container.service.d/zz-felix-gpu.conf`).
+
+Known issues:
+
+- When folding, the Waydroid window sometimes stays laid out for a landscape
+  screen and is cut off on the cover panel. Closing and reopening the app fixes it.
+- Google Camera aborts in `aion_context.cc` (it tries to use the Edge TPU, which
+  is not available in the container).
