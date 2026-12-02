@@ -1,0 +1,37 @@
+Description: hybris: choose the sensor used for a type by its name
+ Optional configuration hybrisPreferredSensor/<type>=<sensor name>. Foldables
+ list one light sensor per display plus a virtual one; sensorfw picked the
+ last one listed (the cover display sensor on the Pixel Fold).
+Author: Sandro Rei <3594829-sandrrei@users.noreply.gitlab.com>
+Forwarded: not-needed
+---
+diff --git a/core/hybrisadaptor.cpp b/core/hybrisadaptor.cpp
+index f52ca29..489bc61 100644
+--- a/core/hybrisadaptor.cpp
++++ b/core/hybrisadaptor.cpp
+@@ -272,6 +272,25 @@ void HybrisManager::initManager()
+             m_indexOfType.insert(m_backend->type(i), i);
+     }
+ 
++    /* felix: optionally choose the sensor used for a type by its name, e.g.
++     *
++     *   [hybrisPreferredSensor]
++     *   5=Virtual Ambient Light
++     *
++     * Devices with several sensors of one type (foldables have one light
++     * sensor per display) may expose a combined sensor that is not the last
++     * one listed, which the selection above would otherwise pick.
++     */
++    for (int i = 0; i < m_backend->sensorCount(); ++i) {
++        QString preferred = SensorFrameworkConfig::configuration()->value(
++            QStringLiteral("hybrisPreferredSensor/%1").arg(m_backend->type(i)), QString());
++        if (!preferred.isEmpty() && preferred == QString::fromUtf8(m_backend->sensorName(i))) {
++            m_indexOfType.insert(m_backend->type(i), i);
++            qCInfo(lcSensorFw) << "preferred sensor for type" << m_backend->type(i)
++                               << "from configuration:" << preferred;
++        }
++    }
++
+     /* Initialize selected sensors */
+     for (int i = 0; i < m_backend->sensorCount(); ++i) {
+         const char *sensorName = m_backend->sensorName(i);

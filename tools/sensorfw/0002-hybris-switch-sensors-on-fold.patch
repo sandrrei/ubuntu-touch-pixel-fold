@@ -1,0 +1,182 @@
+Description: hybris: use another sensor for a type while a foldable is folded
+ Optional configuration: hybrisFoldSwitch/device names an evdev device with
+ SW_LID, and hybrisPreferredSensorFolded/<type>=<sensor name> is used while it
+ is set. On the Pixel Fold the combined light sensor follows the inner display
+ only, so the cover display light sensor is used while folded.
+Author: Sandro Rei <3594829-sandrrei@users.noreply.gitlab.com>
+Forwarded: not-needed
+---
+diff --git a/core/hybrisadaptor.cpp b/core/hybrisadaptor.cpp
+index 489bc61..95f6aef 100644
+--- a/core/hybrisadaptor.cpp
++++ b/core/hybrisadaptor.cpp
+@@ -29,6 +29,11 @@
+ #include <QTimer>
+ 
+ #include <fcntl.h>
++#include <unistd.h>
++#include <sys/ioctl.h>
++#include <linux/input.h>
++#include <QDir>
++#include <QSet>
+ #include <errno.h>
+ #include <time.h>
+ #include <signal.h>
+@@ -370,6 +375,8 @@ void HybrisManager::initManager()
+         }
+         qCInfo(lcSensorFw) << "Event reader thread started";
+     }
++
++    initFoldSwitch();
+ }
+ 
+ HybrisManager::~HybrisManager()
+@@ -380,6 +387,127 @@ HybrisManager::~HybrisManager()
+      */
+ }
+ 
++
++/* felix: foldables have one light sensor per display. The sensor hub's
++ * combined sensor follows the inner display only, so while the phone is
++ * folded another sensor has to be used. Optional configuration:
++ *
++ *   [hybrisFoldSwitch]
++ *   device=hall effect sensor          ; evdev device with SW_LID (1 = folded)
++ *   [hybrisPreferredSensor]
++ *   5=Virtual Ambient Light            ; used while open
++ *   [hybrisPreferredSensorFolded]
++ *   5=TMD3719 Ambient Light            ; used while folded
++ */
++static int openInputDeviceByName(const QString &wanted)
++{
++    const QStringList entries = QDir(QStringLiteral("/sys/class/input"))
++        .entryList(QStringList() << QStringLiteral("event*"),
++                   QDir::Dirs | QDir::System | QDir::NoDotAndDotDot);
++    for (const QString &entry : entries) {
++        QFile nameFile(QStringLiteral("/sys/class/input/%1/device/name").arg(entry));
++        if (!nameFile.open(QIODevice::ReadOnly))
++            continue;
++        if (QString::fromUtf8(nameFile.readAll()).trimmed() == wanted) {
++            QByteArray path = QStringLiteral("/dev/input/%1").arg(entry).toUtf8();
++            return ::open(path.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
++        }
++    }
++    return -1;
++}
++
++void HybrisManager::initFoldSwitch()
++{
++    QString device = SensorFrameworkConfig::configuration()->value(
++        QStringLiteral("hybrisFoldSwitch/device"), QString());
++    if (device.isEmpty() || m_foldFd != -1)
++        return;
++
++    m_foldFd = openInputDeviceByName(device);
++    if (m_foldFd < 0) {
++        qCWarning(lcSensorFw) << "fold switch: input device not found:" << device;
++        return;
++    }
++
++    unsigned long sw[(SW_MAX / (8 * sizeof(long))) + 1] = { 0 };
++    if (::ioctl(m_foldFd, EVIOCGSW(sizeof(sw)), sw) >= 0)
++        applyFoldState((sw[SW_LID / (8 * sizeof(long))] >> (SW_LID % (8 * sizeof(long)))) & 1);
++
++    m_foldNotifier = new QSocketNotifier(m_foldFd, QSocketNotifier::Read, this);
++    QObject::connect(m_foldNotifier, &QSocketNotifier::activated, this, &HybrisManager::readFoldSwitch);
++    qCInfo(lcSensorFw) << "fold switch: watching" << device;
++}
++
++void HybrisManager::readFoldSwitch(int fd)
++{
++    Q_UNUSED(fd);
++    struct input_event ev;
++    int folded = -1;
++    while (::read(m_foldFd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)) {
++        if (ev.type == EV_SW && ev.code == SW_LID)
++            folded = ev.value ? 1 : 0;
++    }
++    if (folded != -1)
++        applyFoldState(folded == 1);
++}
++
++int HybrisManager::indexForTypeAndName(int type, const QString &name) const
++{
++    for (int i = 0; i < m_backend->sensorCount(); ++i) {
++        if (m_backend->type(i) == type && name == QString::fromUtf8(m_backend->sensorName(i)))
++            return i;
++    }
++    return -1;
++}
++
++void HybrisManager::applyFoldState(bool folded)
++{
++    SensorFrameworkConfig *config = SensorFrameworkConfig::configuration();
++    QSet<int> types;
++    for (int i = 0; i < m_backend->sensorCount(); ++i)
++        types.insert(m_backend->type(i));
++
++    for (int type : types) {
++        QString name;
++        if (folded)
++            name = config->value(QStringLiteral("hybrisPreferredSensorFolded/%1").arg(type), QString());
++        if (name.isEmpty())
++            name = config->value(QStringLiteral("hybrisPreferredSensor/%1").arg(type), QString());
++        if (name.isEmpty())
++            continue;
++        int index = indexForTypeAndName(type, name);
++        if (index != -1)
++            switchSensorForType(type, index);
++    }
++}
++
++void HybrisManager::switchSensorForType(int type, int index)
++{
++    int oldIndex = m_indexOfType.value(type, -1);
++    if (oldIndex == -1 || oldIndex == index)
++        return;
++
++    int oldHandle = m_backend->handle(oldIndex);
++    int newHandle = m_backend->handle(index);
++    bool wasActive = getActive(oldHandle);
++    int delay_us = getDelay(oldHandle);
++
++    if (wasActive)
++        setActive(oldHandle, false);
++
++    m_indexOfType.insert(type, index);
++    foreach (HybrisAdaptor *adaptor, m_registeredAdaptors.values(type))
++        adaptor->m_sensorHandle = newHandle;
++
++    if (delay_us > 0)
++        setDelay(newHandle, delay_us, true);
++    if (wasActive)
++        setActive(newHandle, true);
++
++    qCInfo(lcSensorFw) << "fold switch: type" << type << "now uses"
++                       << m_backend->sensorName(index) << (wasActive ? "(active)" : "");
++}
++
+ void HybrisManager::cleanup()
+ {
+     /* Stop any sensors that are active
+diff --git a/core/hybrisadaptor.h b/core/hybrisadaptor.h
+index d6e8c58..e698fe4 100644
+--- a/core/hybrisadaptor.h
++++ b/core/hybrisadaptor.h
+@@ -247,6 +247,16 @@ private:
+     HybrisSensorState            *m_sensorState;   // [m_sensorCount]
+     QMap <int, int>               m_indexOfType;   // type   -> index
+     QMap <int, int>               m_indexOfHandle; // handle -> index
++
++    /* felix: on foldables, use another sensor for a type while folded
++     * (see initFoldSwitch() in hybrisadaptor.cpp) */
++    void initFoldSwitch();
++    void readFoldSwitch(int fd);
++    void applyFoldState(bool folded);
++    int  indexForTypeAndName(int type, const QString &name) const;
++    void switchSensorForType(int type, int index);
++    int              m_foldFd = -1;
++    QSocketNotifier *m_foldNotifier = nullptr;
+     int                           m_eventPipeReadFd;
+     int                           m_eventPipeWriteFd;
+     QSocketNotifier              *m_eventPipeNotifier;
