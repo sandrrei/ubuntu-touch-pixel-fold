@@ -6,6 +6,9 @@ An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel
 
 Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
+> **Note:** This port is developed with the help of an AI assistant (Claude).
+> All changes are tested by me on my own Pixel Fold before they are published.
+
 [![Donate using Liberapay](https://liberapay.com/assets/widgets/donate.svg)](https://liberapay.com/sandrrei/donate)
 
 ---
