@@ -435,3 +435,66 @@ Known issues:
   screen and is cut off on the cover panel. Closing and reopening the app fixes it.
 - Google Camera aborts in `aion_context.cc` (it tries to use the Edge TPU, which
   is not available in the container).
+
+### Waydroid: protecting the images and backing up
+
+**Why.** This port runs its own Android 16 Waydroid images (there is no official
+HALIUM_16 image). Apps such as Waydroid Helper have buttons to install, reset or
+uninstall Waydroid. Pressed by mistake, they can delete the images or the Android
+app data (WhatsApp chats, logins), or point Waydroid at the official images, which
+do not work with this host and with Android 16 app data.
+
+How the setup is laid out:
+
+- The images (`system.img`, `vendor.img`) are in `/home/phablet/waydroid-images`,
+  and `/etc/waydroid-extra/images` links to them. That is Waydroid's
+  "preinstalled images" folder, so a `waydroid init` uses these images instead of
+  downloading others.
+- `/var/lib/waydroid/waydroid.cfg` has no custom properties; `waydroid init`
+  recreates it as it is.
+- The GPU, camera and power settings live in `/var/lib/waydroid/overlay` and in
+  the app data, and the `felix-*` services set them again on every container start.
+
+**Lock the images.** An immutable file cannot be replaced or deleted, not even by
+root. Waydroid only reads the images, so it keeps working:
+
+```
+sudo chattr +i ~/waydroid-images/system.img ~/waydroid-images/vendor.img ~/waydroid-images
+lsattr -d ~/waydroid-images; lsattr ~/waydroid-images
+```
+
+Unlock before copying newly built images (and lock again afterwards):
+
+```
+sudo chattr -i ~/waydroid-images ~/waydroid-images/*.img
+```
+
+**Back up** the app data and the Waydroid configuration. On the phone:
+
+```
+waydroid session stop
+sudo tar -C / --numeric-owner --xattrs -cpzf /home/phablet/wd-backup.tgz \
+  home/phablet/.local/share/waydroid home/phablet/.config/felix \
+  var/lib/waydroid/waydroid.cfg var/lib/waydroid/waydroid_base.prop \
+  var/lib/waydroid/overlay var/lib/waydroid/lxc var/lib/waydroid/host-permissions
+sudo chown phablet: ~/wd-backup.tgz
+```
+
+On the computer, copy it with the images and encrypt it (it holds private app data):
+
+```
+mkdir -p ~/backups/waydroid-$(date +%F) && cd ~/backups/waydroid-$(date +%F)
+scp phablet@<phone-ip>:wd-backup.tgz .
+scp phablet@<phone-ip>:waydroid-images/system.img phablet@<phone-ip>:waydroid-images/vendor.img .
+gpg --symmetric --cipher-algo AES256 wd-backup.tgz && rm wd-backup.tgz
+ssh phablet@<phone-ip> rm wd-backup.tgz
+```
+
+**Restore.** Decrypt (`gpg -d wd-backup.tgz.gpg > wd-backup.tgz`), copy it to the
+phone (and the images to `~/waydroid-images/` if they are gone), then:
+
+```
+waydroid session stop; sudo systemctl stop waydroid-container
+sudo tar -C / --numeric-owner --xattrs -xpzf ~/wd-backup.tgz
+sudo systemctl start waydroid-container
+```
