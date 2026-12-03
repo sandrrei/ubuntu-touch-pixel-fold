@@ -1,0 +1,158 @@
+felix: start a screen in the orientation the sensor reports now
+
+On a foldable, the panel that comes into use on a fold/unfold gets a new
+PlatformScreen while the orientation sensor is already running. The screen
+started in its default orientation (portrait) and was turned only when the
+queued sensor reading was handled on the main thread, about 1.5 s later while
+the shell loads on the new screen. The inner panel showed a portrait layout
+first and then turned to landscape, and every window (Waydroid too) was
+resized twice.
+
+The constructor now takes the orientation from the sensor's current reading
+when there is one (OrientationSensor::currentReading()). The mapping from a
+reading to a screen orientation, with the panel's sensor rotation and
+mirroring (0002), moves to orientationForReading(), used by both.
+
+Against qtmir ubports/24.04-2.x with 0001-0004 applied.
+---
+diff -ru a/src/platforms/mirserver/orientationsensor.cpp b/src/platforms/mirserver/orientationsensor.cpp
+--- a/src/platforms/mirserver/orientationsensor.cpp	2026-12-03 20:22:16.740882735 +0000
++++ b/src/platforms/mirserver/orientationsensor.cpp	2026-12-03 20:22:39.683458648 +0000
+@@ -69,6 +69,15 @@
+     startIfNeeded();
+ }
+ 
++// felix: lets a screen that appears while the sensor is already running (a
++// panel switch on a foldable) start in the current orientation.
++QOrientationReading::Orientation OrientationSensor::currentReading() const
++{
++    if (m_orientationSensor && m_orientationSensor->isActive() && m_orientationSensor->reading())
++        return m_orientationSensor->reading()->orientation();
++    return QOrientationReading::Undefined;
++}
++
+ // Make sure we dont start/enable the sensor or dbus if it's not needed
+ void OrientationSensor::startIfNeeded() {
+     // We need to initiaze the sensor after the main mir thread has started
+diff -ru a/src/platforms/mirserver/orientationsensor.h b/src/platforms/mirserver/orientationsensor.h
+--- a/src/platforms/mirserver/orientationsensor.h	2026-12-03 20:22:16.742600752 +0000
++++ b/src/platforms/mirserver/orientationsensor.h	2026-12-03 20:22:39.683316419 +0000
+@@ -30,6 +30,8 @@
+     void start();
+     void stop();
+     void enable();
++    // felix: the last reading, or Undefined if the sensor has none yet.
++    QOrientationReading::Orientation currentReading() const;
+ 
+     // To make it testable
+     static bool skipDBusRegistration;
+diff -ru a/src/platforms/mirserver/platformscreen.cpp b/src/platforms/mirserver/platformscreen.cpp
+--- a/src/platforms/mirserver/platformscreen.cpp	2026-12-03 20:22:16.746660364 +0000
++++ b/src/platforms/mirserver/platformscreen.cpp	2026-12-03 20:22:39.687658035 +0000
+@@ -218,6 +218,18 @@
+                          this, &PlatformScreen::onOrientationReadingChanged);
+         orientationSensor->enable();
+         m_sensorEnabled = true;
++
++        // felix: a panel that comes into use on a fold/unfold is created while
++        // the sensor is already running. Start it in the orientation the sensor
++        // reports now, instead of the default one: otherwise the shell is laid
++        // out in the default orientation first and turned ~1.5 s later, when
++        // the queued reading is handled, and windows are resized twice.
++        Qt::ScreenOrientation orientation;
++        if (orientationForReading(orientationSensor->currentReading(), &orientation)) {
++            m_currentOrientation = orientation;
++            qCDebug(QTMIR_SENSOR_MESSAGES) << "Screen - orientation from the current sensor reading:"
++                                           << m_currentOrientation;
++        }
+     }
+ }
+ 
+@@ -431,10 +443,11 @@
+     return mirror && foldableCover();
+ }
+ 
+-void PlatformScreen::customEvent(QEvent* event)
++// Maps a sensor reading to the screen orientation (felix: with the panel's
++// sensor rotation and mirroring applied). Returns false for an unknown reading.
++bool PlatformScreen::orientationForReading(QOrientationReading::Orientation reading,
++                                           Qt::ScreenOrientation *orientation) const
+ {
+-    OrientationReadingEvent* oReadingEvent = static_cast<OrientationReadingEvent*>(event);
+-    QOrientationReading::Orientation reading = oReadingEvent->m_orientation;
+     if (sensorMirrored()) {
+         if (reading == QOrientationReading::LeftUp)
+             reading = QOrientationReading::RightUp;
+@@ -452,33 +465,35 @@
+             }
+         }
+     }
++    const bool landscape = m_nativeOrientation == Qt::LandscapeOrientation;
+     switch (reading) {
+-        case QOrientationReading::LeftUp: {
+-            m_currentOrientation = (m_nativeOrientation == Qt::LandscapeOrientation) ?
+-                        Qt::InvertedPortraitOrientation : Qt::LandscapeOrientation;
+-            break;
+-        }
+-        case QOrientationReading::TopUp: {
+-            m_currentOrientation = (m_nativeOrientation == Qt::LandscapeOrientation) ?
+-                        Qt::LandscapeOrientation : Qt::PortraitOrientation;
+-            break;
+-        }
+-        case QOrientationReading::RightUp: {
+-            m_currentOrientation = (m_nativeOrientation == Qt::LandscapeOrientation) ?
+-                        Qt::PortraitOrientation : Qt::InvertedLandscapeOrientation;
+-            break;
+-        }
+-        case QOrientationReading::TopDown: {
+-            m_currentOrientation = (m_nativeOrientation == Qt::LandscapeOrientation) ?
+-                        Qt::InvertedLandscapeOrientation : Qt::InvertedPortraitOrientation;
+-            break;
+-        }
+-        default: {
+-            WARNING_MSG_SENSORS << "() - unknown orientation.";
+-            event->accept();
+-            return;
+-        }
++        case QOrientationReading::LeftUp:
++            *orientation = landscape ? Qt::InvertedPortraitOrientation : Qt::LandscapeOrientation;
++            return true;
++        case QOrientationReading::TopUp:
++            *orientation = landscape ? Qt::LandscapeOrientation : Qt::PortraitOrientation;
++            return true;
++        case QOrientationReading::RightUp:
++            *orientation = landscape ? Qt::PortraitOrientation : Qt::InvertedLandscapeOrientation;
++            return true;
++        case QOrientationReading::TopDown:
++            *orientation = landscape ? Qt::InvertedLandscapeOrientation : Qt::InvertedPortraitOrientation;
++            return true;
++        default:
++            return false;
++    }
++}
++
++void PlatformScreen::customEvent(QEvent* event)
++{
++    OrientationReadingEvent* oReadingEvent = static_cast<OrientationReadingEvent*>(event);
++    Qt::ScreenOrientation orientation;
++    if (!orientationForReading(oReadingEvent->m_orientation, &orientation)) {
++        WARNING_MSG_SENSORS << "() - unknown orientation.";
++        event->accept();
++        return;
+     }
++    m_currentOrientation = orientation;
+ 
+     // Raise the event signal so that client apps know the orientation changed
+     QWindowSystemInterface::handleScreenOrientationChange(screen(), m_currentOrientation);
+diff -ru a/src/platforms/mirserver/platformscreen.h b/src/platforms/mirserver/platformscreen.h
+--- a/src/platforms/mirserver/platformscreen.h	2026-12-03 20:22:16.746791507 +0000
++++ b/src/platforms/mirserver/platformscreen.h	2026-12-03 20:22:39.683597456 +0000
+@@ -141,6 +141,8 @@
+     bool foldableCover() const;
+     int sensorRotationSteps() const;
+     bool sensorMirrored() const;
++    bool orientationForReading(QOrientationReading::Orientation reading,
++                               Qt::ScreenOrientation *orientation) const;
+ 
+     bool m_used;
+     QRect m_geometry;

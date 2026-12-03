@@ -79,11 +79,12 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 ### Phase 5 — Daily driver & release
 - [x] Cellular: calls, SMS, mobile data (LTE)
 - [ ] VoLTE
-- [ ] eSIM management (via [ut-esim](https://github.com/sandrrei/ut-esim))
+- [x] eSIM: download and enable profiles with the USim app (the eSIM is mapped to slot 2 at boot, [felix-simslots](tools/simslots/))
 - [x] Cameras (rear and front, on both panels)
 - [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
-- [ ] GPS, fingerprint
-- [x] Waydroid with Android 16 (own build, Mali GPU acceleration; camera not yet)
+- [x] GPS (also for Android apps in Waydroid)
+- [ ] Fingerprint
+- [x] Waydroid with Android 16 (own build, Mali GPU acceleration, GPS, sleep with the screen off; camera not yet)
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
 
@@ -100,15 +101,15 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Fold/unfold switching | ✅ (live, session kept) |
 | Touch | ✅ (both panels) |
 | Wi-Fi | ✅ (connects; OpenStore app install works) |
-| Bluetooth | 🟡 (pairing; A2DP audio to a speaker/headset works; calls over Bluetooth not tested) |
-| Audio | 🟡 (speaker, microphone, volume keys and in-call earpiece work; earpiece is quiet) |
+| Bluetooth | ✅ (pairing; clean A2DP audio to a speaker/headset, also from Waydroid; calls over Bluetooth not tested) |
+| Audio | ✅ (speaker, microphone, volume keys, in-call earpiece, headset jack) |
 | Calls / SMS | ✅ (calls in and out, earpiece and microphone; SMS received) |
 | Mobile data | ✅ (LTE) |
-| eSIM | ❌ |
+| eSIM | ✅ (profiles download, install and enable with the USim app; the eSIM registers as SIM 2 next to the SIM tray and receives SMS) |
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
-| GPS | ❌ |
+| GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold; no camera yet) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off; no camera yet) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
@@ -330,6 +331,29 @@ There is no official Waydroid image for Halium 16, so I built one: LineageOS 23.
 
 Folding or unfolding an unlocked phone asked for the PIN again. The new screen gets a new Lomiri shell, and its lock screen started shown. It now takes over the previous lock screen's state: unlocked stays unlocked, locked stays locked ([patch](tools/lomiri-greeter/0001-greeter-keep-the-lock-state-across-panel-switches.patch)). With this, Waydroid also stays open across a fold/unfold.
 
+### 2026-12-03 — GPS, eSIM, Bluetooth audio and battery ✅
+
+- **GPS** works with the location service (a fix in about 35 s outdoors).
+  Waydroid has no GNSS HAL, so `felix-waydroid-gps` gives Android apps (Waze,
+  Maps) the phone's position through a test location provider, only while an
+  app asks for it.
+- **eSIM**: the phone's eSIM sat on no modem slot, because on Android the
+  telephony stack maps it at every boot. [`felix-simslots`](tools/simslots/)
+  maps the SIM tray to slot 1 and the eSIM to slot 2 through the AIDL radio
+  config HAL. The [USim](https://open-store.io/) app then downloads, installs
+  and enables profiles: a Speedtest travel eSIM registered as SIM 2 next to the
+  SIM tray and received its welcome SMS.
+- **Bluetooth audio** stuttered because the Settings app left device discovery
+  running; with discovery off it is clean.
+- **Battery**: only the panel in use stays powered (about 100 mA less with the
+  screen on), and Waydroid sleeps with the screen off except for the apps in a
+  user list.
+- **Waydroid**: the window no longer gets stuck at the wrong size after a fold
+  or a rotation ([hwcomposer patch](tools/waydroid-a16/felix-patches/hardware_waydroid/)),
+  and the inner panel starts in the right orientation when the phone is opened
+  ([qtmir patch](tools/qtmir-build/patches/0005-felix-start-new-screens-in-the-sensor-orientation.patch)).
+  Apps that keep the screen on (Waze) keep the phone's screen on too.
+
 ### Lomiri restarting on a panel switch (in progress)
 
 Switching panels with Waydroid open sometimes restarted the whole session: Mir aborted (`BasicWindowManager::place_maximized() called for window not in a maximized or attached state`) while re-placing a window that had left the maximized state. A Mir patch that skips such a window instead of aborting is being built ([patch](tools/mir/0001-miral-don-t-abort-when-placing-a-window-that-is-no-longer-maximized.patch)).
@@ -431,8 +455,6 @@ start (drop-in `waydroid-container.service.d/zz-felix-gpu.conf`).
 
 Known issues:
 
-- When folding, the Waydroid window sometimes stays laid out for a landscape
-  screen and is cut off on the cover panel. Closing and reopening the app fixes it.
 - Google Camera aborts in `aion_context.cc` (it tries to use the Edge TPU, which
   is not available in the container).
 
