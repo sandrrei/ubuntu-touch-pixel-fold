@@ -344,8 +344,8 @@ Folding or unfolding an unlocked phone asked for the PIN again. The new screen g
   and enables profiles: a Speedtest travel eSIM registered as SIM 2 next to the
   SIM tray and received its welcome SMS.
 
-  | ![USim with a test profile and the Speedtest travel eSIM](docs/images/24-esim-usim-profiles.jpg) | ![Network indicator with SIM 1 (SIM tray) and SIM 2 (eSIM, here with the 3GPP test profile)](docs/images/25-esim-dual-sim-indicator.jpg) |
-  |---|---|
+  | ![USim with a test profile and the Speedtest travel eSIM](docs/images/24-esim-usim-profiles.jpg) | ![Network indicator with SIM 1 (SIM tray) and SIM 2 (eSIM, here with the 3GPP test profile)](docs/images/25-esim-dual-sim-indicator.jpg) | ![Mobile settings with SIM 1 and SIM 2 for calls and messages (numbers covered)](docs/images/26-dual-sim-settings.jpg) |
+  |---|---|---|
 - **Bluetooth audio** stuttered because the Settings app left device discovery
   running; with discovery off it is clean.
 - **Battery**: only the panel in use stays powered (about 100 mA less with the
