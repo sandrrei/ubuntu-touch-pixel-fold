@@ -1,0 +1,18 @@
+--- a/hwcomposer/wayland-hwc.cpp	2026-12-03 20:07:58.310000000 +0000
++++ b/hwcomposer/wayland-hwc.cpp	2026-12-03 20:07:58.408000000 +0000
+@@ -710,6 +710,15 @@
+                   window->appID.c_str(), window->taskID.c_str(), width, height,
+                   old_width, old_height, display->width, display->height);
+             arm_resize_settle(display);
++            /* felix: keep the full-UI window's geometry at the display size.
++             * create_window() sets it once, to the size at creation, and Mir
++             * only sends a configure when the new size differs from the
++             * client's geometry -- so a resize back to the creation size
++             * (rotating, or folding to the panel Waydroid started on) never
++             * reached us and Android stayed at the previous size. */
++            if (window->conn->wm_base && window->taskID == "0")
++                xdg_surface_set_window_geometry(window->xdg_surface, 0, 0,
++                                                display->width, display->height);
+         }
+     }
+ }
