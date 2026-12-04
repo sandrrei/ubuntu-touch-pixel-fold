@@ -1,6 +1,6 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
-> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, calls, SMS and LTE mobile data, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. No public images yet.
+> **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, calls, SMS and LTE mobile data, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. First public image available — see [Downloads](#downloads).
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
 
@@ -13,11 +13,21 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ---
 
+## Downloads
+
+**First public image — 2026-12-04.** Unofficial, work in progress — flash at your own risk.
+
+➡️ **https://nextcloud.srei.duckdns.org/s/tHwJNt5PYBr5JoT**
+
+The share holds the boot images, `rootfs.img`, the device tarball, `FLASH.md` (flashing steps) and `SHA256SUMS`. Verify your download before flashing:
+
+```sh
+sha256sum -c SHA256SUMS
+```
+
 ## Installation
 
-> **No public images yet** — you build the images yourself. This is for people comfortable with `fastboot` and a Linux build environment.
-
-Two paths, depending on what the phone runs now:
+Flash the prebuilt image above, or build it yourself. Pick the path for what the phone runs now:
 
 - **Coming from stock Android or another OS** — a fresh install that **erases the phone**: follow [docs/11-install-from-android.md](docs/11-install-from-android.md). It walks through unlocking, the backup, the bootloader-free Android 16 base, building and flashing.
 - **Already running this port** — apply an update **without wiping**: follow [docs/10-updating-a-running-device.md](docs/10-updating-a-running-device.md).

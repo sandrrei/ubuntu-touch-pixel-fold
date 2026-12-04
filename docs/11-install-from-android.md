@@ -57,7 +57,13 @@ anti-rollback is never touched. Exact commands and reasoning:
 Coming from another OS (not stock Android)? Same thing — you still need the felix
 Android 16 vendor underneath, so do this step regardless of what is on the phone now.
 
-## Step 4 — Build the images
+## Step 4 — Get the images
+
+**Easiest:** download the prebuilt image from the Downloads section of the
+[README](../README.md#downloads), verify it with `sha256sum -c SHA256SUMS`, and
+skip to step 5.
+
+**Or build it yourself:**
 
 ```sh
 cd ~/dev/google-felix
