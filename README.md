@@ -403,6 +403,8 @@ Testing, bug reports and spreading the word help just as much.
 - [UBports porting guide](https://docs.ubports.com/en/latest/porting/introduction/Intro.html)
 - [Halium](https://halium.org)
 - [LineageOS — Pixel Fold (felix)](https://wiki.lineageos.org/devices/felix/)
+- [Google — Pixel Fold repair manual v2.0 (PDF)](https://storage.googleapis.com/support-kms-prod/jJnEt2aDsUok8MVwEzzUP5BPfPB0GyxpvMvD): disassembly, part locations and connectors, useful when tracing hardware such as the hall sensor, panels and cameras
+- [Official Google repair guides for Pixel devices (XDA index)](https://xdaforums.com/t/official-google-repair-guides-for-pixel-phones-watches-4-5-and-buds-2a-october-27-2026-they-added-the-fitbit-edge.4547805/): links to the Pixel Fold repair manual and the Service Bill of Materials (SBOM v4.3, part numbers)
 - [UBports forum](https://forums.ubports.com)
 
 ## License
