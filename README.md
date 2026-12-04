@@ -13,6 +13,17 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ---
 
+## Installation
+
+> **No public images yet** — you build the images yourself. This is for people comfortable with `fastboot` and a Linux build environment.
+
+Two paths, depending on what the phone runs now:
+
+- **Coming from stock Android or another OS** — a fresh install that **erases the phone**: follow [docs/11-install-from-android.md](docs/11-install-from-android.md). It walks through unlocking, the backup, the bootloader-free Android 16 base, building and flashing.
+- **Already running this port** — apply an update **without wiping**: follow [docs/10-updating-a-running-device.md](docs/10-updating-a-running-device.md).
+
+> ⚠️ This device has **anti-rollback = 2**: never flash `bootloader`, `radio`, or an older `bootloader-felix-*.img`, and never run a factory `flash-all.sh` that includes them. Keep the stock Android 17 bootloader and baseband. Full safety rules in [docs/11](docs/11-install-from-android.md#-the-hard-safety-rules).
+
 ## Why the Pixel Fold?
 
 - **Unlockable bootloader** on non-carrier units, with official [LineageOS support](https://wiki.lineageos.org/devices/felix/) — a solid source for kernel and device trees.
