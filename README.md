@@ -109,7 +109,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off; no camera yet) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; no camera yet) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
@@ -463,6 +463,74 @@ Known issues:
 
 - Google Camera aborts in `aion_context.cc` (it tries to use the Edge TPU, which
   is not available in the container).
+
+### Waydroid: notifications in the messaging menu
+
+**Why.** Android apps in Waydroid (WhatsApp, Telegram) only played their sound: nothing
+showed on the Ubuntu Touch side, so a message was easy to miss.
+
+**How it works.**
+
+1. Waydroid 1.6 can forward Android notifications to the host, but only with the Android
+   property `persist.waydroid.forward_notifications=true`, read when Android starts.
+   `WayDroidService` then registers a notification listener and sends each notification
+   to `org.freedesktop.Notifications`. Lomiri shows it as a bubble that disappears after
+   a few seconds.
+2. Lomiri keeps a notification in the messaging menu (the envelope) only when it comes
+   through Postal (`com.lomiri.Postal`). `felix-waydroid-notify` (a user service) watches
+   Waydroid's notifications on the session bus and posts the ones from chat apps to
+   Postal, under the app's legacy id (`_waydroid.<package>`, the desktop file Waydroid
+   creates). The phone vibrates, the entry stays in the menu, and tapping it opens the
+   app. When Android removes the notification (read or dismissed on the Android side),
+   the entry leaves the menu.
+3. For legacy apps Postal runs a push helper,
+   `/usr/lib/lomiri-push-service/legacy-helpers/<app id>`. Without one it drops the
+   notification. The image has a pass-through helper for common chat apps (WhatsApp,
+   Telegram, Signal, Element, Messenger, Instagram, Discord, Viber, LINE, Google
+   Messages, Teams, Threema, Conversations, Snapchat, LinkedIn), plus Google Play services
+   sign-in prompts (shown as "Google Play services"; tapping opens Waydroid).
+4. The first time an app posts, the service adds it to *System Settings > Notifications*,
+   where it can be switched off.
+
+Other chat apps can be added in `~/.config/felix/waydroid-notify`; without their own
+helper they show up as "Waydroid messages":
+
+```
+apps=com.example.chat
+sound=0      # 1 = also play the Lomiri sound (the Android app plays its own)
+vibrate=1
+```
+
+Turn the forwarding on after reinstalling Waydroid (the service also does it at start):
+
+```
+waydroid prop set persist.waydroid.forward_notifications true
+waydroid session stop      # then open Waydroid again
+```
+
+Test without waiting for a message: `cmd notification post` from `waydroid shell` is
+rejected by Android (it runs as root, not as an app). An Android timer works:
+`sudo waydroid shell -- am start -a android.intent.action.SET_TIMER --ei android.intent.extra.alarm.LENGTH 20 --ez android.intent.extra.alarm.SKIP_UI true`
+(the Clock is not a chat app, so add `apps=com.android.deskclock` for the test).
+
+### Waydroid: registering the device with Google
+
+Google treats a new Waydroid install as an uncertified device. Register its Android ID
+(the Google Services Framework ID) once per install, at
+[google.com/android/uncertified](https://www.google.com/android/uncertified), signed in
+with the same Google account. A reinstalled Waydroid gets a new ID and needs a new
+registration.
+
+On this Android 16 image the ID is no longer in `com.google.android.gsf`; it is in
+Google Play services' database. With Waydroid running:
+
+```
+sudo waydroid shell -- sh -c 'ANDROID_RUNTIME_ROOT=/apex/com.android.runtime ANDROID_DATA=/data ANDROID_TZDATA_ROOT=/apex/com.android.tzdata ANDROID_I18N_ROOT=/apex/com.android.i18n sqlite3 /data/data/com.google.android.gms/databases/gservices.db "select * from main where name = \"android_id\";"'
+```
+
+It prints `android_id|<number>`; paste the number on the page. The ID is personal:
+do not publish it. Registration can take from minutes to a few hours; then restart
+Waydroid (`waydroid session stop` and open it again).
 
 ### Waydroid: protecting the images and backing up
 
