@@ -25,6 +25,8 @@ The share holds the boot images, `rootfs.img`, the device tarball, `FLASH.md` (f
 sha256sum -c SHA256SUMS
 ```
 
+Trouble downloading or flashing? Post in the [XDA thread](https://xdaforums.com/t/wip-os-ubuntu-touch-24-04-waydroid-android-16-for-google-pixel-fold-felix-built-with-ai-assistance.4811353/) or open a [GitHub issue](https://github.com/sandrrei/ubuntu-touch-pixel-fold/issues).
+
 ## Installation
 
 Flash the prebuilt image above, or build it yourself. Pick the path for what the phone runs now:
@@ -33,6 +35,8 @@ Flash the prebuilt image above, or build it yourself. Pick the path for what the
 - **Already running this port** — apply an update **without wiping**: follow [docs/10-updating-a-running-device.md](docs/10-updating-a-running-device.md).
 
 > ⚠️ This device has **anti-rollback = 2**: never flash `bootloader`, `radio`, or an older `bootloader-felix-*.img`, and never run a factory `flash-all.sh` that includes them. Keep the stock Android 17 bootloader and baseband. Full safety rules in [docs/11](docs/11-install-from-android.md#-the-hard-safety-rules).
+
+Back up your apps and settings so you can return to this exact state: [docs/12-backup-restore.md](docs/12-backup-restore.md).
 
 ## Why the Pixel Fold?
 
