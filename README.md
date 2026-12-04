@@ -109,7 +109,7 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; no camera yet) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; optional Magisk + Play Integrity for apps that check device integrity, see [docs/09](docs/09-waydroid-magisk.md); no camera yet) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 

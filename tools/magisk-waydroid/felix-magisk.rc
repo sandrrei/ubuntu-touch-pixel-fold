@@ -1,0 +1,17 @@
+# felix: Magisk in Waydroid (see /system/etc/felix-magisk/setup.sh).
+on post-fs-data
+    exec - root root -- /system/bin/sh /system/etc/felix-magisk/setup.sh
+
+service felix_magisk_service /debug_ramdisk/magisk --service
+    class late_start
+    user root
+    oneshot
+
+on property:sys.boot_completed=1
+    exec - root root -- /debug_ramdisk/magisk --boot-complete
+
+on property:init.svc.zygote=restarting
+    exec - root root -- /debug_ramdisk/magisk --zygote-restart
+
+on property:init.svc.zygote=stopped
+    exec - root root -- /debug_ramdisk/magisk --zygote-restart

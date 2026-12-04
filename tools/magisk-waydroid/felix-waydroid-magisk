@@ -1,0 +1,101 @@
+#!/bin/sh
+# felix-waydroid-magisk — opt-in Magisk + Play Integrity Fix for Waydroid.
+#
+# Off by default. `enable` turns on root + Zygisk + Play Integrity Fix so apps
+# that check device integrity can run; `disable` removes it and Waydroid runs
+# clean again. See docs/09-waydroid-magisk.md. Run as root (sudo).
+#
+# Payload expected in $SHARE (not shipped in git; built by make-payload.sh):
+#   felix-magisk/system/etc/felix-magisk/*        patched Magisk binaries + scripts
+#   felix-magisk/system/etc/init/felix-magisk.rc  boot rc
+#   Magisk.apk                                    official Magisk manager
+#   PlayIntegrityFix.zip                          PIF [INJECT] module
+set -eu
+
+SHARE=/usr/share/felix/waydroid-magisk
+OV=/var/lib/waydroid/overlay
+DATA="$(getent passwd phablet | cut -d: -f6)/.local/share/waydroid/data"
+TMP="$DATA/local/tmp"
+
+wd_running() { waydroid status 2>/dev/null | grep -q "Session:.*RUNNING"; }
+wd_sh() { waydroid shell -- "$@"; }
+magisk_active() { wd_sh test -e /debug_ramdisk/magisk 2>/dev/null; }
+
+need_root() { [ "$(id -u)" = 0 ] || { echo "run as root (sudo)"; exit 1; }; }
+
+overlay_install() {
+    install -d "$OV/system/etc/felix-magisk" "$OV/system/etc/init"
+    cp -af "$SHARE/felix-magisk/system/etc/felix-magisk/." "$OV/system/etc/felix-magisk/"
+    cp -af "$SHARE/felix-magisk/system/etc/init/felix-magisk.rc" "$OV/system/etc/init/"
+    chmod 755 "$OV/system/etc/felix-magisk/"*
+    chmod 644 "$OV/system/etc/init/felix-magisk.rc"
+}
+
+cmd_enable() {
+    need_root
+    if [ ! -e "$OV/system/etc/felix-magisk/magisk" ]; then
+        overlay_install
+        echo "Magisk overlay installed."
+    fi
+    if ! wd_running; then
+        echo "Open Waydroid, then run: felix-waydroid-magisk enable"; exit 0
+    fi
+    if ! magisk_active; then
+        echo "Overlay installed but Magisk is not active yet."
+        echo "Restart Waydroid (waydroid session stop, then reopen) and run enable again."
+        exit 0
+    fi
+    if ! wd_sh pm path com.topjohnwu.magisk >/dev/null 2>&1; then
+        cp "$SHARE/Magisk.apk" "$TMP/"; wd_sh pm install -r /data/local/tmp/Magisk.apk
+        echo "Magisk app installed."
+    fi
+    if ! wd_sh test -d /data/adb/modules/playintegrityfix 2>/dev/null; then
+        cp "$SHARE/PlayIntegrityFix.zip" "$TMP/"
+        wd_sh magisk --install-module /data/local/tmp/PlayIntegrityFix.zip
+        echo "Play Integrity Fix installed."
+    fi
+    wd_sh magisk --sqlite "REPLACE INTO settings (key,value) VALUES('zygisk',1)" >/dev/null
+    wd_sh magisk --sqlite "REPLACE INTO settings (key,value) VALUES('denylist',1)" >/dev/null
+    echo "Zygisk + Enforce DenyList set."
+    echo
+    echo "Restart Waydroid to apply. Then, in the Magisk app:"
+    echo "  Configure DenyList -> tick the app(s) you need (all processes)."
+    echo "If integrity fails later, refresh the fingerprint:"
+    echo "  sudo waydroid shell -- sh /data/adb/modules/playintegrityfix/autopif.sh"
+}
+
+cmd_disable() {
+    need_root
+    waydroid session stop 2>/dev/null || true
+    rm -rf "$OV/system/etc/felix-magisk" "$OV/system/etc/init/felix-magisk.rc"
+    echo "Magisk overlay removed. Reopen Waydroid — it runs clean again."
+    echo "(The Magisk app and modules stay in Waydroid data but are inactive.)"
+}
+
+cmd_status() {
+    if [ -e "$OV/system/etc/felix-magisk/magisk" ]; then
+        echo "overlay:  installed"
+    else
+        echo "overlay:  not installed (clean)"
+    fi
+    if wd_running; then
+        if magisk_active; then
+            echo "magisk:   $(wd_sh /debug_ramdisk/magisk -c 2>/dev/null)"
+            z=$(wd_sh magisk --sqlite "SELECT value FROM settings WHERE key='zygisk'" 2>/dev/null)
+            echo "zygisk:   ${z:-unset}"
+            wd_sh test -d /data/adb/modules/playintegrityfix 2>/dev/null \
+                && echo "pif:      installed" || echo "pif:      not installed"
+        else
+            echo "magisk:   not active (restart Waydroid after enable)"
+        fi
+    else
+        echo "waydroid: not running"
+    fi
+}
+
+case "${1:-}" in
+    enable)  cmd_enable ;;
+    disable) cmd_disable ;;
+    status)  cmd_status ;;
+    *) echo "usage: felix-waydroid-magisk {enable|disable|status}"; exit 1 ;;
+esac

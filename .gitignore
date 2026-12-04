@@ -5,3 +5,4 @@ tools/*/out/
 tools/*/work/
 # Google repair manual and SBOM: linked in README, not redistributed (137 MB, Google copyright)
 docs/*.pdf
+tools/*/payload/
