@@ -358,6 +358,38 @@ On the open phone the saved photos need other values than the viewfinder. qtubun
 
 `felix-fold-camera` sets both properties on every fold change.
 
+### Landscape photos with the phone folded (2026-12-04)
+
+With the phone folded, a photo taken in one landscape position came out upside down;
+portrait and the other landscape position were fine. The cover panel's orientation
+sensor has left and right swapped. qtmir corrects this for the shell
+(`QTMIR_COVER_SENSOR_MIRROR=1`), but qtubuntu-camera reads the sensor itself
+(`RotationHandler`). A second patch,
+[tools/qtubuntu-camera/0002-sensor-mirror.patch](../tools/qtubuntu-camera/0002-sensor-mirror.patch),
+swaps 90 and 270 degrees before the capture rotation is calculated when the Android
+property `aal.camera.sensor_mirror` is `1`; `felix-fold-camera` sets it to `1` folded
+and `0` open. `build.sh` now skips patches the source tree already has.
+
+### Viewfinder after a fold with the Camera app open (2026-12-04)
+
+The Camera app (`camera.ubports`, preinstalled click) reads the camera orientation
+only when a camera is selected, so after folding or opening the phone with the app
+open the viewfinder kept the other panel's orientation (moving the phone up moved
+the picture sideways) until the app was restarted. Photos were fine: the capture
+rotation is read on every shot. The app now selects the camera again 1.5 s after
+its window changes shape a lot (cover vs inner panel), once `felix-fold-camera` has
+set the new values:
+[tools/camera-app/0001-reselect-camera-on-fold.patch](../tools/camera-app/0001-reselect-camera-on-fold.patch),
+installed as `qml/Viewfinder/ViewFinderView.qml` in the overlay.
+
+With the phone open, the rear camera's 16:9 picture fills about half of the almost
+square inner panel: the app fits the whole picture instead of cropping it.
+
+Known issue: with qtmir patch 0005 (new screens start in the sensor orientation),
+the Camera app got a window in the wrong orientation on the inner panel and the
+viewfinder was rotated by 90 degrees. Until 0005 is fixed, the phone runs qtmir
+without it.
+
 The rear camera's preview on the open phone fills only part of the inner panel. This is expected: the rear sensors sit in the outer half, so held open their image is portrait 9:16 ("fit" in the viewfinder).
 
 Also seen in the camera HAL log, not fixed: no gyroscope or ambient light sensor for the HAL (`Als sensor not initialized`), so capture in low light is slower.

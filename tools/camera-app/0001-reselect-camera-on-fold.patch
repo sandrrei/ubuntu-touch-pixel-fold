@@ -1,0 +1,29 @@
+--- a/ViewFinderView.qml	2026-12-04 10:10:47.682631751 +0000
++++ b/ViewFinderView.qml	2026-12-04 10:10:47.752141690 +0000
+@@ -57,6 +57,26 @@
+         }
+     }
+ 
++    // felix: on a foldable the camera orientation (aal.camera.orientations)
++    // changes when the phone is folded or opened, but QtMultimedia reads it
++    // only when a camera is selected, so a viewfinder left open across a fold
++    // stayed rotated. When the window's shape changes a lot (cover panel vs
++    // inner panel), select the camera again once felix-fold-camera has set
++    // the new values.
++    property bool felixTall: height > width * 1.5 || width > height * 1.5
++    onFelixTallChanged: felixReselect.restart()
++    Timer {
++        id: felixReselect
++        interval: 1500
++        onTriggered: {
++            if (camera.cameraState !== Camera.ActiveState || camera.switchInProgress)
++                return;
++            var id = camera.deviceId;
++            camera.deviceId = (id === "0") ? "1" : "0";
++            camera.deviceId = id;
++        }
++    }
++
+     FileOperations {
+ 	id: fileOperations
+     }

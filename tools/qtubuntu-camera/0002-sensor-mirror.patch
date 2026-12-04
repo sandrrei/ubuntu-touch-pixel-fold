@@ -1,0 +1,43 @@
+felix: swap the device's landscape sides when the sensor is mirrored
+
+On the Pixel Fold's cover panel the accelerometer's left and right are swapped
+relative to the panel. qtmir corrects this for the shell's rotation
+(QTMIR_COVER_SENSOR_MIRROR), but qtubuntu-camera reads the orientation sensor
+directly, so with the phone folded a photo taken in one landscape position came
+out upside down (the other landscape position and portrait were fine).
+
+A new Android property aal.camera.sensor_mirror (1 = mirrored, default 0),
+set per fold state by felix-fold-camera, swaps 90 and 270 degrees before the
+capture rotation is calculated. Applies on top of 0001.
+---
+--- a/src/rotationhandler.cpp
++++ b/src/rotationhandler.cpp
+@@ -94,6 +94,18 @@
+     return orientation;
+ }
+ 
++// Whether the orientation sensor's left and right are swapped for the active
++// panel (aal.camera.sensor_mirror = 1). On a foldable the cover panel can
++// face the other way than the accelerometer's reference; the shell corrects
++// this for its own rotation, but the camera reads the sensor directly, so
++// photos taken in one landscape position came out upside down.
++static bool sensorMirrored()
++{
++    char value[PROP_VALUE_MAX];
++    property_get("aal.camera.sensor_mirror", value, "0");
++    return qstrcmp(value, "1") == 0;
++}
++
+ int RotationHandler::calculateRotation()
+ {
+     int selectedDevice = m_service->deviceSelector()->selectedDevice();
+@@ -101,6 +113,9 @@
+ 
+     // Starts of by getting device orientation
+     int rotation = m_deviceOrientation;
++    if (sensorMirrored() && (rotation == 90 || rotation == 270)) {
++        rotation = 360 - rotation;
++    }
+ 
+     if (cameraInfo.position() == QCamera::FrontFace) {
+         // Clockwise device becomes counter-clockwise camera

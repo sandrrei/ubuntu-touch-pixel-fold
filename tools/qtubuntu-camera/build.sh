@@ -26,7 +26,10 @@ docker run --rm --platform linux/arm64 \
             build-essential devscripts equivs git ca-certificates
         cp -a /src /build && cd /build
         git config --global --add safe.directory "*"
-        for p in /patches/*.patch; do git apply "$p"; done
+        for p in /patches/*.patch; do
+            # skip patches the source tree already has
+            if git apply --reverse --check "$p" 2>/dev/null; then echo "already applied: $p"; else git apply "$p"; fi
+        done
         git diff --stat
         mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
         DEB_BUILD_OPTIONS="nocheck parallel=$(nproc)" dpkg-buildpackage -b -us -uc
