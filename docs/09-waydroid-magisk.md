@@ -89,18 +89,38 @@ processes). Leave `com.google.android.gms` out (the module manages it).
 The helper [tools/magisk-waydroid/felix-waydroid-magisk](../tools/magisk-waydroid/felix-waydroid-magisk)
 automates `enable` / `disable` / `status` of all of the above.
 
-## Fingerprint expiry — IMPORTANT
+## Fingerprint expiry & automatic refresh — IMPORTANT
 
-The shipped `pif.prop` is a Pixel 6a **Canary** fingerprint with an expiry
-(e.g. mid-December 2026). When Google rotates it, apps start failing again.
-Refresh it (needs network, Waydroid running):
+The shipped `pif.json`/`pif.prop` is a Pixel 6a **Canary** fingerprint with an
+expiry (e.g. mid-December 2026). When Google rotates it, apps start failing
+again until a fresh fingerprint is fetched.
+
+`enable` turns on a **weekly auto-refresh** (`felix-pif-refresh.timer`, Sunday
+~04:00) so this is handled unattended. Each run:
+
+1. brings the Waydroid container up if it is down, just for the refresh;
+2. backs up the current fingerprint, runs the module's `autopif`;
+3. **validates** the new fingerprint — if it came back empty/bad (e.g. no
+   network), it restores the previous one and changes nothing;
+4. only if the fingerprint actually changed, stops the session so the new one
+   loads on next open.
+
+Force a refresh by hand any time:
 
 ```sh
-sudo waydroid shell -- sh /data/adb/modules/playintegrityfix/autopif.sh
-waydroid session stop   # reopen
+sudo felix-pif-refresh --now
 ```
 
-This applies to every device using this recipe.
+Check / toggle it:
+
+```sh
+felix-waydroid-magisk status                 # shows "autopif: weekly refresh enabled/off"
+sudo systemctl disable --now felix-pif-refresh.timer   # stop auto-refresh
+sudo systemctl enable  --now felix-pif-refresh.timer   # resume
+```
+
+`disable` of the Magisk recipe also turns the timer off. This applies to every
+device using this recipe.
 
 ## Known harmless issue
 
