@@ -58,6 +58,11 @@ Notes:
 
 ## SSH on a fresh install (no on-screen keyboard in the wizard)
 
+> **Tip — do it in one go:** inject the key in the **same recovery session right
+> after flashing** (flash → erase → `fastboot reboot recovery` → inject → reboot),
+> so SSH over USB is ready on the very first boot — no separate trip and no need to
+> touch the wizard.
+
 A fresh install can't complete the setup wizard easily (tiny UI / no keyboard on
 some builds). Inject your computer's SSH public key straight into the fresh
 `userdata` from recovery, then configure over SSH. `phablet` is uid/gid `32011`.
