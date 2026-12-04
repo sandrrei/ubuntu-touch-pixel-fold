@@ -1,5 +1,10 @@
 # Ubuntu Touch for Google Pixel Fold (felix)
 
+> # ⚠️ Do not flash the public image yet
+> The published image (build 2026-12-04) **fails to boot on a clean install** — the
+> greeter restarts in a loop. A fix is in progress. **Do not download or flash it**
+> until this notice is removed. Your device is not at risk, but it will not boot.
+
 > **Status:** 🟢 Phase 4 — **Ubuntu Touch 24.04 follows the fold:** Lomiri moves between the inner and the cover panel live when the phone is opened or closed, with audio, calls, SMS and LTE mobile data, on Halium 16 / Android 16 / kernel 6.1, with SSH over USB. First public image available — see [Downloads](#downloads).
 
 An effort to bring [Ubuntu Touch](https://ubuntu-touch.io) to the **Google Pixel Fold (1st gen, 2023)** — aiming to be the first daily-usable Ubuntu Touch port on a foldable phone, including proper cover/inner display switching and a tablet-style experience on the unfolded screen.
