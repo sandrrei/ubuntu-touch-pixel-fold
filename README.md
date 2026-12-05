@@ -23,8 +23,16 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 > all three and was tested with a clean install on my own Pixel Fold. If you
 > downloaded 2026-12-04, download again.
 >
-> eSIM on a fresh install: install USim from the OpenStore. If the profile shows as
-> enabled but there is no mobile network, switch it off and on again in USim.
+> eSIM: install USim from the OpenStore. After you switch a profile on or off in
+> USim, restart oFono so the modem picks up the change. Run this in a terminal or
+> over SSH (it asks for your passcode):
+>
+> ```sh
+> sudo systemctl restart ofono
+> ```
+>
+> The mobile network appears after a few seconds. If a profile shows as enabled but
+> there is still no network, switch it off and on again in USim, then restart oFono.
 
 ➡️ **https://nextcloud.srei.duckdns.org/s/tHwJNt5PYBr5JoT**
 
