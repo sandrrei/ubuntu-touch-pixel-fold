@@ -392,6 +392,32 @@ Folding or unfolding an unlocked phone asked for the PIN again. The new screen g
   ([qtmir patch](tools/qtmir-build/patches/0005-felix-start-new-screens-in-the-sensor-orientation.patch)).
   Apps that keep the screen on (Waze) keep the phone's screen on too.
 
+### 2026-12-05 — Clean install fixed, build 2026-12-05 ✅
+
+The first public image (2026-12-04) did not boot on a clean install. Four things
+were wrong, and all are fixed in build 2026-12-05:
+
+- **Permissions**: the overlay files in the build tree were 0600/0700, and the
+  build copies them with their modes. `/usr/lib/aarch64-linux-gnu`, `/etc/systemd`,
+  `/etc/udev` and `/etc/usb-moded` ended up readable by root only, so Lomiri could
+  not start and USB networking stayed off. `build.sh` now resets the overlay modes
+  before every build.
+- **Old source**: the image was built from an older commit of the device repo,
+  without the Greeter, Shell, boot spinner and Waydroid changes. It is now built
+  from `main` again.
+- **qtmir**: the library in the device repo did not yet have
+  [patch 0005](tools/qtmir-build/patches/0005-felix-start-new-screens-in-the-sensor-orientation.patch),
+  so apps kept the inner panel's size and orientation on the cover.
+- **Flash steps**: `fastboot erase userdata` fails in fastbootd, so it now runs in
+  the bootloader. `FLASH.md` also checks the download first and explains the
+  fastbootd screen.
+
+Tested with a clean install on my Pixel Fold by following `FLASH.md` step by step.
+
+| ![fastbootd during the flash: expected, don't touch the menu (serial covered)](docs/images/29-fastbootd-screen.jpg) | ![Boot logo centred on the cover panel](docs/images/32-boot-logo-cover.jpg) |
+|---|---|
+| ![Before: System Settings kept the inner panel's size on the cover](docs/images/30-cover-settings-before.jpg) | ![After: System Settings fills the cover panel](docs/images/31-cover-settings-after.jpg) |
+
 ### Lomiri restarting on a panel switch (in progress)
 
 Switching panels with Waydroid open sometimes restarted the whole session: Mir aborted (`BasicWindowManager::place_maximized() called for window not in a maximized or attached state`) while re-placing a window that had left the maximized state. A Mir patch that skips such a window instead of aborting is being built ([patch](tools/mir/0001-miral-don-t-abort-when-placing-a-window-that-is-no-longer-maximized.patch)).
