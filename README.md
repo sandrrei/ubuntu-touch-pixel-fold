@@ -22,6 +22,9 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 > flash steps erased `userdata` in fastbootd, where it fails. Build 2026-12-05 fixes
 > all three and was tested with a clean install on my own Pixel Fold. If you
 > downloaded 2026-12-04, download again.
+>
+> eSIM on a fresh install: install USim from the OpenStore. If the profile shows as
+> enabled but there is no mobile network, switch it off and on again in USim.
 
 ➡️ **https://nextcloud.srei.duckdns.org/s/tHwJNt5PYBr5JoT**
 
