@@ -131,6 +131,14 @@ it changes nothing and can be dismissed. The build-type/tags props already
 match a working Android 13 setup, so this is Android 16 being stricter, not a
 misconfiguration.
 
+The Magisk app can also show *"Requires additional setup — Your device needs
+reflash Magisk to work properly … Recovery mode cannot get correct device
+info"*. The app's environment check looks for the block device of the
+`preinit` partition under `/debug_ramdisk/.magisk/device`. Waydroid has no such
+partition, so the check always fails, although every file in `/data/adb/magisk`
+is there and matches the running Magisk (31100). Root, Zygisk and the modules
+work. Tap **Cancel**: **OK** tries to patch a boot image that Waydroid does not have.
+
 ## Undo
 
 ```sh
