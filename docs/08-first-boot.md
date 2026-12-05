@@ -30,6 +30,8 @@ fastboot delete-logical-partition product_a
 fastboot delete-logical-partition system_ext_a
 fastboot resize-logical-partition system_a 4718592000
 fastboot flash system_a rootfs.img      # must be system_a: this fastbootd does not add the slot suffix
+# bootloader again: erase fails in fastbootd ("Partition doesn't exist")
+fastboot reboot bootloader
 fastboot erase userdata                 # the initrd formats it as ext4 on first boot
 fastboot erase metadata
 fastboot reboot

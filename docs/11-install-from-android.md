@@ -79,8 +79,9 @@ Details and troubleshooting: [08-first-boot.md](08-first-boot.md#build).
 Slot A only; bootloader, radio and `vbmeta` untouched. Full command list:
 [08-first-boot.md](08-first-boot.md#flashing). In short: flash `boot`, `init_boot`,
 `vendor_boot`, `vendor_kernel_boot` and `dtbo`, reboot to fastbootd, resize
-`system_a` and flash `rootfs.img` to it, then `erase userdata` and `metadata` and
-reboot.
+`system_a` and flash `rootfs.img` to it, then go back to the bootloader
+(`fastboot reboot bootloader`) to `erase userdata` and `metadata`, and reboot.
+The erase fails in fastbootd. The release's `FLASH.md` has the exact commands.
 
 ## Step 6 — First boot
 
