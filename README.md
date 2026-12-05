@@ -377,8 +377,11 @@ Folding or unfolding an unlocked phone asked for the PIN again. The new screen g
   config HAL. The [USim](https://open-store.io/) app then downloads, installs
   and enables profiles: a Speedtest travel eSIM registered as SIM 2 next to the
   SIM tray and received its welcome SMS.
+  Both profiles in the photos are for testing only: the 3GPP test profile
+  ("Opencode SGP.22", 3GPP Test Network) and a Speedtest Travel trial
+  ("BetterRoaming"). Neither is a personal subscription.
 
-  | ![USim with a test profile and the Speedtest travel eSIM](docs/images/24-esim-usim-profiles.jpg) | ![Network indicator with SIM 1 (SIM tray) and SIM 2 (eSIM, here with the 3GPP test profile)](docs/images/25-esim-dual-sim-indicator.jpg) | ![Mobile settings with SIM 1 and SIM 2 for calls and messages (numbers covered)](docs/images/26-dual-sim-settings.jpg) |
+  | ![USim with two test profiles: the 3GPP test profile and a Speedtest Travel trial eSIM](docs/images/24-esim-usim-profiles.jpg) | ![Network indicator with SIM 1 (SIM tray) and SIM 2 (eSIM, here with the 3GPP test profile)](docs/images/25-esim-dual-sim-indicator.jpg) | ![Mobile settings with SIM 1 and SIM 2 for calls and messages (numbers covered)](docs/images/26-dual-sim-settings.jpg) |
   |---|---|---|
   | ![The Speedtest welcome SMS received on SIM 2, the eSIM (personal link covered)](docs/images/27-esim-sms-sim2.jpg) | ![The dialer asks which SIM to use for outgoing calls](docs/images/28-dual-sim-dialer.jpg) | |
 - **Bluetooth audio** stuttered because the Settings app left device discovery
