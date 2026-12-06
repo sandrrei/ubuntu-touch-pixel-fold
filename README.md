@@ -15,7 +15,10 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ## Downloads
 
-**Public image — build 2026-12-05.** Unofficial, work in progress — flash at your own risk.
+**Public image — build 2026-12-06.** Unofficial, work in progress — flash at your own risk.
+
+> Build 2026-12-06: Waydroid sound (a radio, a podcast) keeps playing with the
+> screen off, and Waydroid is now an optional install (see below).
 
 > Build 2026-12-04 did not boot on a clean install. Wrong permissions on system
 > directories stopped Lomiri from starting, fold switching was disabled, and the
@@ -41,6 +44,29 @@ The share holds the boot images, `rootfs.img`, the device tarball, `FLASH.md` (f
 ```sh
 sha256sum -c SHA256SUMS
 ```
+
+### Waydroid (optional)
+
+> **New, not yet tested on a clean install.** Report problems in the XDA thread.
+
+The Ubuntu Touch image does not include the Android images for Waydroid. Install
+them only if you want Android apps. On the phone, in a terminal or over SSH:
+
+```sh
+felix-waydroid-setup
+```
+
+It downloads `system.img` and `vendor.img` (about 1.5 GB) from the `waydroid/`
+folder of the share, checks them against `SHA256SUMS`, puts them in
+`~/waydroid-images` and runs `waydroid init`. It asks for your passcode. To use
+images you already copied to the phone, pass their folder:
+`felix-waydroid-setup ~/Downloads/waydroid`.
+
+The images are LineageOS 23.2 for Waydroid (Android 16), built with this port's
+patches (host GPU, camera provider; see [tools/waydroid-a16](tools/waydroid-a16/)).
+They contain **no Google apps**: Google Play and Play services are not
+redistributable. If you want them, adding them is your own choice and
+responsibility.
 
 Trouble downloading or flashing? Post in the [XDA thread](https://xdaforums.com/t/wip-os-ubuntu-touch-24-04-waydroid-android-16-for-google-pixel-fold-felix-built-with-ai-assistance.4811353/) or open a [GitHub issue](https://github.com/sandrrei/ubuntu-touch-pixel-fold/issues).
 

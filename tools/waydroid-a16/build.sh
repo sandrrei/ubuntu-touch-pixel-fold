@@ -2,6 +2,7 @@
 # Build Waydroid Android 16 images for Halium 16 hosts (Google Pixel Fold).
 #   ./build.sh sync    # download the sources (~100 GB, run once)
 #   ./build.sh build   # build system.img and vendor.img (hours)
+#   ./build.sh build-public  # the same without GApps, for the public download (images-public/)
 #   ./build.sh shell   # a shell in the build container
 # Everything lives in this directory: src/ (sources), ccache/, images/.
 set -eu

@@ -13,7 +13,20 @@ git config --global http.postBuffer 524288000
 BRANCH=lineage-23.2
 JOBS=${JOBS:-12}   # 16 threads, 30 GB RAM: leave headroom for the linker
 
-case "$1" in
+# build-public: the image for the public download. LineageOS without Google's
+# apps (GApps: Play Store, Play services) and without any other Google
+# proprietary blob, which may not be redistributed; it goes to /work/images-public
+# and leaves the personal build in /work/images alone.
+MODE=$1
+IMG_OUT=/work/images
+if [ "$MODE" = build-public ]; then
+    export ANDROID_USE_GAPPS=false ANDROID_USE_WIDEVINE=false
+    IMG_OUT=/work/images-public
+    MODE=build
+fi
+mkdir -p "$IMG_OUT"
+
+case "$MODE" in
 sync)
     [ -d .repo ] || repo init -u https://github.com/LineageOS/android.git -b "$BRANCH" --git-lfs --depth=1
     repo sync -c --no-tags build/make
@@ -67,7 +80,8 @@ build)
     set +u; lunch "$target"; set -u
     make systemimage -j"$JOBS"
     make vendorimage -j"$JOBS"
-    cp -v out/target/product/waydroid_arm64/system.img out/target/product/waydroid_arm64/vendor.img /work/images/
+    cp -v out/target/product/waydroid_arm64/system.img out/target/product/waydroid_arm64/vendor.img "$IMG_OUT"/
+    (cd "$IMG_OUT" && sha256sum system.img vendor.img > SHA256SUMS)
     ;;
 shell)
     exec bash
