@@ -177,7 +177,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; optional Magisk + Play Integrity for apps that check device integrity, see [docs/09](docs/09-waydroid-magisk.md); no camera yet) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; camera; optional Magisk for apps that check for root, see [docs/09](docs/09-waydroid-magisk.md); apps that need a Play Integrity verdict do not work, see [docs/09](docs/09-waydroid-magisk.md#apps-that-need-a-play-integrity-verdict--not-possible-in-waydroid)) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
@@ -558,6 +558,20 @@ then the spinner takes over while Lomiri starts.
 On the inner panel the spinner is drawn in the panel's native (portrait)
 orientation, so it looks rotated when the phone is held in landscape. This is
 how the spinner works on every device; it does not read the rotation sensor.
+
+Since 2026-12-08 the spinner shows Yumi, the UBports robot, with "Pixel Fold"
+underneath, gently "breathing" with the dots: a small spinner patch
+([tools/lsc-spinner](tools/lsc-spinner/0001-spinner-device-logo-and-breathing.patch))
+draws `/usr/share/felix/boot-logo.png` when it exists, at the size and with the
+animation set by the felix wrapper (`SPINNER_LOGO_GU`, `SPINNER_LOGO_BREATHE`).
+Build it with `tools/lsc-spinner/build.sh`.
+
+The Google logo also stays on screen 1.5 s less: `device-hacks` waited up to
+5 s on every boot for a Wi-Fi module parameter (`bcmdhd*/idauth_enable`) that
+the Pixel Fold's driver (`bcmdhd4389`) does not have, and lightdm waits for
+`device-hacks`. lightdm now starts ~15.5 s after the kernel starts instead of
+~17 s; most of the rest is the Android/Halium bring-up and lightdm waiting for
+`network.target` (through `systemd-user-sessions`).
 
 ### Waydroid GPU acceleration
 

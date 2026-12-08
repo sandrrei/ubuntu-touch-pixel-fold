@@ -1,0 +1,100 @@
+felix: device boot logo for the spinner, with an optional "breathing" animation
+
+The spinner draws /usr/share/felix/boot-logo.png instead of the Ubuntu Touch
+logo when that file exists. SPINNER_LOGO_GU sets the logo height in grid units
+(default 5, as before), SPINNER_LOGO_BREATHE how much it grows and shrinks
+around its centre (0.04 = 4 %, default 0: still) and SPINNER_LOGO_PERIOD the
+period in seconds (default 2). Without the file and the variables nothing
+changes.
+
+Against lomiri-system-compositor ubports/24.04-2.x.
+---
+--- a/spinner/eglspinner.cpp	2026-12-08 19:52:58.353000000 +0000
++++ b/spinner/eglspinner.cpp	2026-12-08 19:52:58.355000000 +0000
+@@ -23,6 +23,8 @@
+ #include <GLES2/gl2.h>
+ #include <deviceinfo.h>
+ #include <signal.h>
++#include <cmath>
++#include <cstdlib>
+ 
+ #include <fstream>
+ #include <algorithm>
+@@ -39,6 +41,8 @@
+ 
+ #define WALLPAPER_FILE "/usr/share/backgrounds/lomiri-default-background.png"
+ #define LOGO_FILE "/usr/share/ubuntutouch-artwork/ubuntu_touch_logo_dark.png"
++// felix: a device logo, used instead of LOGO_FILE when present
++#define DEVICE_LOGO_FILE "/usr/share/felix/boot-logo.png"
+ 
+ enum TextureIds {
+     WALLPAPER = 0,
+@@ -245,7 +249,9 @@
+     }
+     g_clear_error(&error);
+ 
+-    auto logoPixbuf = gdk_pixbuf_new_from_file(LOGO_FILE, &error);
++    auto logoPixbuf = g_file_test(DEVICE_LOGO_FILE, G_FILE_TEST_EXISTS)
++        ? gdk_pixbuf_new_from_file(DEVICE_LOGO_FILE, &error)
++        : gdk_pixbuf_new_from_file(LOGO_FILE, &error);
+     if (logoPixbuf) {
+         logo.width = gdk_pixbuf_get_width(logoPixbuf);
+         logo.height = gdk_pixbuf_get_height(logoPixbuf);
+@@ -342,6 +348,18 @@
+     std::cout << "Spinner using pixels per grid unit: " <<  pixels_per_gu << std::endl;
+     std::cout << "Spinner using native orientation: '" << native_orientation << "'" << std::endl;
+ 
++    // felix: SPINNER_LOGO_GU = logo height in grid units (default 5);
++    // SPINNER_LOGO_BREATHE = how much the logo grows and shrinks (0.04 = 4 %,
++    // default 0 = still) over SPINNER_LOGO_PERIOD seconds (default 2).
++    auto const env_float = [](const char* name, float fallback)
++        {
++            const char* v = getenv(name);
++            return v && *v ? (float) atof(v) : fallback;
++        };
++    auto const logo_gu = env_float("SPINNER_LOGO_GU", 5.0f);
++    auto const breathe = env_float("SPINNER_LOGO_BREATHE", 0.0f);
++    auto const breathe_period = std::max(0.5f, env_float("SPINNER_LOGO_PERIOD", 2.0f));
++
+     while (mir_eglapp_running())
+     {
+         for (auto const& surface : surfaces)
+@@ -385,7 +403,7 @@
+                 // Respect aspect ratio of the logo: we try to scale width from
+                 // height, but if it ends up too wide (unlikely), we constrain
+                 // the width and scale height from width instead.
+-                GLfloat logoHeight = gu2px (5.0f);
++                GLfloat logoHeight = gu2px (logo_gu);
+                 GLfloat logoWidth = logo.height && logo.width
+                     ? logoHeight / logo.height * logo.width
+                     : std::min(gu2px(14.5f), render_width - gu2px(5.0f));
+@@ -401,11 +419,17 @@
+                     0.0f,            (GLfloat) render_height
+                 };
+ 
++                // felix: "breathing" logo, scaled around its centre
++                GLfloat const scale = 1.0f + breathe * (GLfloat) sin(2.0 * M_PI *
++                    g_timer_elapsed(timer, NULL) / breathe_period);
++                GLfloat const drawWidth = logoWidth * scale;
++                GLfloat const drawHeight = logoHeight * scale;
++
+                 const GLfloat logo[] = {
+-                    logoWidth, 0.0f,
+-                    logoWidth, logoHeight,
++                    drawWidth, 0.0f,
++                    drawWidth, drawHeight,
+                     0.0f,      0.0f,
+-                    0.0f,      logoHeight
++                    0.0f,      drawHeight
+                 };
+ 
+                 const GLfloat dot[] = {
+@@ -453,7 +477,7 @@
+                 glUseProgram(prog[LOGO]);
+                 glBindTexture(GL_TEXTURE_2D, texture[LOGO]);
+                 glUniform1i(sampler[LOGO], 0);
+-                glUniform2f(offset[LOGO], render_width/2.0f - logoWidth / 2.0f + logoXOffset, render_height / 2.0f - logoHeight * 0.75f);
++                glUniform2f(offset[LOGO], render_width/2.0f - drawWidth / 2.0f + logoXOffset, render_height / 2.0f - logoHeight * 0.75f - (drawHeight - logoHeight) / 2.0f);
+                 glUniformMatrix4fv(projMat[LOGO], 1, GL_FALSE, glm::value_ptr(mvpMatrix));
+                 glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+ 
