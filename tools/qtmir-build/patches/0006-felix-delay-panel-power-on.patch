@@ -1,0 +1,76 @@
+felix: switch the new panel on a moment after a fold/unfold
+
+When qtmir moves the shell to the other panel, it switched that panel's
+backlight on at once. The panel then showed the system compositor's previous
+frame (the other panel's image, turned the wrong way) for a moment before the
+shell drew on the new output: a "ghost" image on every fold and unfold.
+
+QTMIR_PANEL_ON_DELAY_MS (default 0, no delay) holds the backlight of the panel
+that comes into use off for that many milliseconds. The panel that goes out of
+use is still switched off at once. A newer switch cancels a pending power-on.
+
+diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
+--- a/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 10:32:22.814000000 +0000
++++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 10:32:22.816000000 +0000
+@@ -35,6 +35,10 @@
+ #include <unistd.h>
+ #include <linux/input.h>
+ 
++#include <atomic>
++#include <chrono>
++#include <thread>
++
+ #define ENV_GRID_UNIT_PX "GRID_UNIT_PX"
+ #define DEFAULT_GRID_UNIT_PX 8
+ 
+@@ -134,6 +138,31 @@
+     f.write(on ? "0" : "4");
+ }
+ 
++// Every fold/unfold switch bumps this, so a delayed power-on from an earlier
++// switch that has not run yet is dropped.
++std::atomic<unsigned> panelSwitchGeneration{0};
++
++// Switch a panel on QTMIR_PANEL_ON_DELAY_MS milliseconds from now (at once when
++// unset or 0). When a panel lights up at the moment the output changes, it first
++// shows the system compositor's previous frame (the other panel's image, turned
++// the wrong way) before the shell has drawn on the new output. Waiting a little
++// keeps the panel dark until the shell's first frame is there.
++void setPanelPowerOnDelayed(const char *envName)
++{
++    bool ok = false;
++    const int delayMs = qEnvironmentVariableIntValue("QTMIR_PANEL_ON_DELAY_MS", &ok);
++    if (!ok || delayMs <= 0) {
++        setPanelPower(envName, true);
++        return;
++    }
++    const unsigned generation = panelSwitchGeneration.load();
++    std::thread([envName, delayMs, generation] {
++        std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
++        if (panelSwitchGeneration.load() == generation)
++            setPanelPower(envName, true);
++    }).detach();
++}
++
+ // Stop or resume a panel's touchscreen, so touching the panel that is not in
+ // use does nothing. QTMIR_INNER_TOUCH_NAME and QTMIR_COVER_TOUCH_NAME name the
+ // input devices (felix: fst2, fts_ext); the kernel "inhibited" attribute
+@@ -249,14 +278,15 @@
+                                       << (folded ? " (cover)" : " (inner)");
+             });
+         const bool coverActive = found && folded;
+-        // switch the active panel on first, then the other one off
++        ++panelSwitchGeneration;
++        // switch the active panel on first (after QTMIR_PANEL_ON_DELAY_MS), then the other one off
+         if (coverActive) {
+-            setPanelPower("QTMIR_COVER_PANEL_POWER", true);
++            setPanelPowerOnDelayed("QTMIR_COVER_PANEL_POWER");
+             setTouchEnabled("QTMIR_COVER_TOUCH_NAME", true);
+             setPanelPower("QTMIR_INNER_PANEL_POWER", false);
+             setTouchEnabled("QTMIR_INNER_TOUCH_NAME", false);
+         } else {
+-            setPanelPower("QTMIR_INNER_PANEL_POWER", true);
++            setPanelPowerOnDelayed("QTMIR_INNER_PANEL_POWER");
+             setTouchEnabled("QTMIR_INNER_TOUCH_NAME", true);
+             setPanelPower("QTMIR_COVER_PANEL_POWER", false);
+             setTouchEnabled("QTMIR_COVER_TOUCH_NAME", false);

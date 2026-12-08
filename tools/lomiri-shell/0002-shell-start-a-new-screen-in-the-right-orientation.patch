@@ -1,0 +1,95 @@
+diff --git a/qml/OrientedShell.qml b/qml/OrientedShell.qml
+index 9ea9463..939c3b6 100644
+--- a/qml/OrientedShell.qml
++++ b/qml/OrientedShell.qml
+@@ -38,6 +38,11 @@ Item {
+     property bool lightIndicators: false
+ 
+     property var screen: null
++    // felix: on a fold/unfold a new screen gets a new shell. Keep it hidden until
++    // its first orientation is applied, so its first frames are never drawn
++    // turned the wrong way (RotationStates sets this).
++    property bool felixReady: false
++    opacity: felixReady ? 1 : 0
+     property alias screenIndex: shell.screenIndex
+     Connections {
+         target: screen
+@@ -191,6 +196,11 @@ Item {
+         }
+     }
+     Component.onCompleted: {
++        // felix: a screen that is born in landscape (the inner panel of a
++        // foldable) never sees physicalOrientation change: start there
++        if (!orientationLocked) {
++            orientation = physicalOrientation;
++        }
+         if (orientationLocked) {
+             orientation = orientationLock.savedOrientation;
+         }
+@@ -238,10 +248,15 @@ Item {
+     // During desktop mode switches back to phone mode Qt seems to swallow
+     // supported orientations by itself, not emitting them. Cause them to be emitted
+     // using the attached property here.
+-    QtQuickWindow.Screen.orientationUpdateMask: supportedOrientations
++    // felix: until the shell knows its supported orientations (0 while it
++    // loads), let every sensor change through: with a mask of 0, Qt holds the
++    // orientation of a new screen back until the shell has loaded
++    QtQuickWindow.Screen.orientationUpdateMask: supportedOrientations !== 0 ? supportedOrientations : 15
+ 
+     property int acceptedOrientationAngle: {
+-        if (orientation & supportedOrientations) {
++        // felix: while the shell is still loading (supported orientations 0),
++        // follow the sensor instead of staying at angle 0
++        if (supportedOrientations === 0 || (orientation & supportedOrientations)) {
+             return QtQuickWindow.Screen.angleBetween(orientations.native_, orientation);
+         } else if (shell.orientation & supportedOrientations) {
+             // stay where we are
+diff --git a/qml/Rotation/RotationStates.qml b/qml/Rotation/RotationStates.qml
+index 055eb48..6975675 100644
+--- a/qml/Rotation/RotationStates.qml
++++ b/qml/Rotation/RotationStates.qml
+@@ -52,10 +52,17 @@ StateGroup {
+         property bool startingUp: true
+         property var finishStartUpTimer: Timer {
+             interval: 500
+-            onTriggered: d.startingUp = false
++            // felix: start-up ends 500 ms after the shell is ready (supported
++            // orientations known), so the first orientation is applied without
++            // an animation even when loading the shell takes longer
++            onTriggered: { if (root.orientedShell.supportedOrientations === 0) restart(); else d.startingUp = false; }
+         }
+         Component.onCompleted: {
+             finishStartUpTimer.start();
++            // felix: apply the orientation the screen is born with now, and
++            // show the shell once it is applied
++            d.tryUpdateState();
++            d.revealTimer.start();
+         }
+ 
+         property bool transitioning: false
+@@ -76,6 +83,10 @@ StateGroup {
+         onRequestedOrientationAngleChanged: {
+             stateUpdateTimer.start();
+         }
++        property Timer revealTimer: Timer {
++            interval: 50
++            onTriggered: root.orientedShell.felixReady = true
++        }
+         property Timer stateUpdateTimer: Timer {
+             id: stateUpdateTimer
+             interval: 1
+diff --git a/qml/ShellScreen.qml b/qml/ShellScreen.qml
+index b58788a..97bd9df 100644
+--- a/qml/ShellScreen.qml
++++ b/qml/ShellScreen.qml
+@@ -49,6 +49,10 @@ ScreenWindow {
+         height: screenWindow.height
+ 
+         sourceComponent: {
++            // felix: no shell for a window whose screen is going away (fold/unfold):
++            // building it kept the main thread busy while the new screen loaded
++            if (screenIndex < 0)
++                return null;
+             if ((deviceConfiguration.category == "phone" || deviceConfiguration.category == "tablet")
+                  && Screens.count > 1 && screenIndex === 0) {
+                 return disabledScreenComponent;

@@ -455,6 +455,31 @@ Tested with a clean install on my Pixel Fold by following `FLASH.md` step by ste
 |---|---|
 | ![Before: System Settings kept the inner panel's size on the cover](docs/images/30-cover-settings-before.jpg) | ![After: System Settings fills the cover panel](docs/images/31-cover-settings-after.jpg) |
 
+### 2026-12-08 — Fold/unfold without the turn and the ghost image ✅
+
+Opening or closing the phone showed the new panel the wrong way round first, then
+turned it with an animation, and for a moment an old image (the other panel's,
+turned) before that. Three causes, three fixes:
+
+- **Lomiri** applied the new screen's orientation only after the whole shell had
+  loaded: Qt holds orientation changes back while the shell's supported
+  orientations are still unknown, and the shell also built a second, unused shell
+  for the panel going away. The new screen now starts in the sensor's orientation,
+  without an animation, and the shell for the old panel is no longer built
+  ([patch](tools/lomiri-shell/0002-shell-start-a-new-screen-in-the-right-orientation.patch)).
+- **qtmir** missed [patch 0005](tools/qtmir-build/patches/0005-felix-start-new-screens-in-the-sensor-orientation.patch)
+  in its build tree again; it is back.
+- **Ghost image**: a panel that is switched on first shows the system compositor's
+  last frame for it. Its backlight now stays off until the shell has drawn two
+  frames on it ([qtmir 0006](tools/qtmir-build/patches/0006-felix-delay-panel-power-on.patch),
+  [0007](tools/qtmir-build/patches/0007-felix-panel-on-when-drawn-and-fold-settle.patch),
+  and `felix-panel-power` in the device repo).
+
+The switch now takes about 1.3 s from the hinge to the image, with a short black
+instead of the turn. The system compositor froze twice during these tests (cause
+not found yet), both times with qtmir's hinge settle time lowered to 100 ms, so it
+stays at 300 ms for now.
+
 ### Lomiri restarting on a panel switch (in progress)
 
 Switching panels with Waydroid open sometimes restarted the whole session: Mir aborted (`BasicWindowManager::place_maximized() called for window not in a maximized or attached state`) while re-placing a window that had left the maximized state. A Mir patch that skips such a window instead of aborting is being built ([patch](tools/mir/0001-miral-don-t-abort-when-placing-a-window-that-is-no-longer-maximized.patch)).

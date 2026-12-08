@@ -1,0 +1,182 @@
+felix: switch the new panel on when the shell has drawn on it; configurable hinge settle
+
+0006 kept the backlight of the panel that comes into use off for a fixed time
+(QTMIR_PANEL_ON_DELAY_MS). A fixed time is either too long (the cover waited
+~1.5 s although the shell was ready after ~0.9 s) or too short.
+
+The panel is now switched on after the shell has posted QTMIR_PANEL_ON_FRAMES
+frames (default 2) on its screen. QTMIR_PANEL_ON_DELAY_MS (default 1500) is
+kept as a fallback, in case no frame comes. A newer switch drops an older
+fallback.
+
+The time qtmir lets the hinge settle after a lid event is now
+QTMIR_FOLD_SETTLE_MS (default 300, as before).
+
+Against qtmir ubports/24.04-2.x with 0001-0006 applied.
+
+diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
+--- a/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 11:17:47.673000000 +0000
++++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 11:17:47.675000000 +0000
+diff -ru a/src/platforms/mirserver/displayconfigurationpolicy.cpp b/src/platforms/mirserver/displayconfigurationpolicy.cpp
+--- a/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 11:17:47.673000000 +0000
++++ b/src/platforms/mirserver/displayconfigurationpolicy.cpp	2026-12-08 11:30:24.609000000 +0000
+@@ -138,28 +138,45 @@
+     f.write(on ? "0" : "4");
+ }
+ 
+-// Every fold/unfold switch bumps this, so a delayed power-on from an earlier
+-// switch that has not run yet is dropped.
++// The panel that comes into use on a fold/unfold is switched on only once the
++// shell has drawn on it: when a panel lights up at the moment the output
++// changes, it first shows the system compositor's previous frame for it (an old
++// image, turned the wrong way) before the shell has drawn on the new output.
++// pendingPanelOn names the panel waiting to be switched on (0 none, 1 inner,
++// 2 cover); qtmirPanelFramePosted(), called by PlatformScreen after each frame,
++// switches it on after QTMIR_PANEL_ON_FRAMES frames (default 2). In case no
++// frame comes, it is switched on anyway after QTMIR_PANEL_ON_DELAY_MS (default
++// 1500). Every switch bumps panelSwitchGeneration, so an older fallback is
++// dropped.
++std::atomic<int> pendingPanelOn{0};
+ std::atomic<unsigned> panelSwitchGeneration{0};
+ 
+-// Switch a panel on QTMIR_PANEL_ON_DELAY_MS milliseconds from now (at once when
+-// unset or 0). When a panel lights up at the moment the output changes, it first
+-// shows the system compositor's previous frame (the other panel's image, turned
+-// the wrong way) before the shell has drawn on the new output. Waiting a little
+-// keeps the panel dark until the shell's first frame is there.
+-void setPanelPowerOnDelayed(const char *envName)
++const char *panelPowerEnv(int panel)
++{
++    return panel == 1 ? "QTMIR_INNER_PANEL_POWER" : "QTMIR_COVER_PANEL_POWER";
++}
++
++void setPanelPowerOnWhenDrawn(int panel)
+ {
+     bool ok = false;
+-    const int delayMs = qEnvironmentVariableIntValue("QTMIR_PANEL_ON_DELAY_MS", &ok);
+-    if (!ok || delayMs <= 0) {
+-        setPanelPower(envName, true);
++    int delayMs = qEnvironmentVariableIntValue("QTMIR_PANEL_ON_DELAY_MS", &ok);
++    if (!ok)
++        delayMs = 1500;
++    if (delayMs <= 0) {
++        pendingPanelOn = 0;
++        setPanelPower(panelPowerEnv(panel), true);
+         return;
+     }
+-    const unsigned generation = panelSwitchGeneration.load();
+-    std::thread([envName, delayMs, generation] {
++    pendingPanelOn = panel;
++    const unsigned generation = ++panelSwitchGeneration;
++    std::thread([panel, delayMs, generation] {
+         std::this_thread::sleep_for(std::chrono::milliseconds(delayMs));
+-        if (panelSwitchGeneration.load() == generation)
+-            setPanelPower(envName, true);
++        int expected = panel;
++        if (panelSwitchGeneration.load() == generation
++                && pendingPanelOn.compare_exchange_strong(expected, 0)) {
++            qInfo().nospace() << "qtmir.fold: no frame after " << delayMs << " ms, panel on anyway";
++            setPanelPower(panelPowerEnv(panel), true);
++        }
+     }).detach();
+ }
+ 
+@@ -278,15 +295,14 @@
+                                       << (folded ? " (cover)" : " (inner)");
+             });
+         const bool coverActive = found && folded;
+-        ++panelSwitchGeneration;
+-        // switch the active panel on first (after QTMIR_PANEL_ON_DELAY_MS), then the other one off
++        // switch the active panel on (once the shell has drawn on it), then the other one off
+         if (coverActive) {
+-            setPanelPowerOnDelayed("QTMIR_COVER_PANEL_POWER");
++            setPanelPowerOnWhenDrawn(2);
+             setTouchEnabled("QTMIR_COVER_TOUCH_NAME", true);
+             setPanelPower("QTMIR_INNER_PANEL_POWER", false);
+             setTouchEnabled("QTMIR_INNER_TOUCH_NAME", false);
+         } else {
+-            setPanelPowerOnDelayed("QTMIR_INNER_PANEL_POWER");
++            setPanelPowerOnWhenDrawn(1);
+             setTouchEnabled("QTMIR_INNER_TOUCH_NAME", true);
+             setPanelPower("QTMIR_COVER_PANEL_POWER", false);
+             setTouchEnabled("QTMIR_COVER_TOUCH_NAME", false);
+@@ -338,4 +354,26 @@
+     server.wrapDisplayConfigurationPolicy(self->builder);
+ }
+ 
++// Called by PlatformScreen (render thread) after a frame was posted on a
++// built-in panel of a foldable; framesPosted counts the frames of that screen.
++void qtmirPanelFramePosted(bool inner, int framesPosted)
++{
++    const int panel = inner ? 1 : 2;
++    if (pendingPanelOn.load() != panel)
++        return;
++    static const int frames = qEnvironmentVariableIsSet("QTMIR_PANEL_ON_FRAMES")
++        ? qEnvironmentVariableIntValue("QTMIR_PANEL_ON_FRAMES") : 2;
++    if (framesPosted < frames)
++        return;
++    int expected = panel;
++    if (pendingPanelOn.compare_exchange_strong(expected, 0)) {
++        // not on the render thread: the sysfs write can wait on the display driver
++        std::thread([panel, inner, framesPosted] {
++            setPanelPower(panelPowerEnv(panel), true);
++            qInfo().nospace() << "qtmir.fold: " << (inner ? "inner" : "cover")
++                              << " panel on after " << framesPosted << " frames";
++        }).detach();
++    }
++}
++
+ } // namespace qtmir
+diff -ru a/src/platforms/mirserver/platformscreen.cpp b/src/platforms/mirserver/platformscreen.cpp
+--- a/src/platforms/mirserver/platformscreen.cpp	2026-12-08 11:17:47.673000000 +0000
++++ b/src/platforms/mirserver/platformscreen.cpp	2026-12-08 11:17:47.677000000 +0000
+@@ -21,6 +21,11 @@
+ #include "screensmodel.h"
+ #include "orientationsensor.h"
+ 
++namespace qtmir {
++bool qtmirFoldablePanels();
++void qtmirPanelFramePosted(bool inner, int framesPosted);
++}
++
+ // Mir
+ #include "mir/geometry/size.h"
+ #include "mir/graphics/buffer.h"
+@@ -568,6 +573,10 @@
+      * Integrating the Qt Scenegraph renderer as a Mir renderer should solve this issue.
+      */
+     m_displayGroup->post();
++
++    // felix: switch a foldable's panel on once the shell has drawn on it
++    if (qtmir::qtmirFoldablePanels() && (internalDisplay() || foldableCover()))
++        qtmir::qtmirPanelFramePosted(internalDisplay(), ++m_framesPosted);
+ }
+ 
+ void PlatformScreen::makeCurrent()
+diff -ru a/src/platforms/mirserver/platformscreen.h b/src/platforms/mirserver/platformscreen.h
+--- a/src/platforms/mirserver/platformscreen.h	2026-12-08 11:17:47.674000000 +0000
++++ b/src/platforms/mirserver/platformscreen.h	2026-12-08 11:17:47.679000000 +0000
+@@ -140,6 +140,7 @@
+     qtmir::FormFactor m_formFactor;
+     uint32_t m_currentModeIndex;
+     bool m_sensorEnabled;
++    int m_framesPosted{0}; // felix: frames posted since this screen was created
+     QList<PlatformScreen::Mode> m_availableModes;
+     bool m_isActive;
+ 
+diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserver/screenscontroller.cpp
+--- a/src/platforms/mirserver/screenscontroller.cpp	2026-12-08 11:17:47.674000000 +0000
++++ b/src/platforms/mirserver/screenscontroller.cpp	2026-12-08 11:17:47.680000000 +0000
+@@ -220,8 +220,10 @@
+             if (!lidEvent)
+                 continue;
+ 
+-            // let the hinge settle, then use the final state
+-            sleepFor(300);
++            // let the hinge settle (QTMIR_FOLD_SETTLE_MS, default 300), then use the final state
++            static const int settleMs = qEnvironmentVariableIsSet("QTMIR_FOLD_SETTLE_MS")
++                ? qEnvironmentVariableIntValue("QTMIR_FOLD_SETTLE_MS") : 300;
++            sleepFor(settleMs);
+             const int now = lidState(fd);
+             if (now < 0 || now == last)
+                 continue;
