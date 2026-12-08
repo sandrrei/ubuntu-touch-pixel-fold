@@ -1,0 +1,50 @@
+From: Sandro Rei <sandrrei@users.noreply.github.com>
+Subject: [PATCH] libbinder: start the host binder thread pool for host callbacks
+
+A local binder passed to a Halium host service (camera provider callbacks)
+is called back over /dev/host_binder, but the host ProcessState never had a
+thread pool, so the host blocked (cameraserver deadlock) or openSession
+failed with Broken pipe. Start the host thread pool the first time a
+transaction to a host binder carries binder objects.
+---
+--- a/libs/binder/BpBinder.cpp
++++ b/libs/binder/BpBinder.cpp
+@@ -37,6 +37,28 @@
+ 
+ namespace android {
+ 
++// Waydroid dual-driver: a local binder sent to a Halium host service (for
++// example an AIDL HAL callback such as the camera provider's
++// ICameraProviderCallback or ICameraDeviceCallback) is called back by the host
++// over /dev/host_binder. The host ProcessState never starts a thread pool
++// (this process normally acts only as a client of the host), so nothing reads
++// those incoming transactions: the host side blocks forever (camera provider
++// setCallback: "CameraService may be deadlocked") or the call fails
++// (openSession: Broken pipe). Start the host thread pool the first time a
++// transaction to a host binder carries binder objects; processes that only
++// call the host with plain data (e.g. the gralloc allocator) never start one.
++static void startHostThreadPoolForCallbacks(const Parcel& data) {
++    static std::atomic<bool> started{false};
++    if (started.load(std::memory_order_relaxed)) return;
++    bool hasBinders = false;
++    if (data.hasBinders(&hasBinders) != NO_ERROR || !hasBinders) return;
++    if (started.exchange(true)) return;
++    sp<ProcessState> host = ProcessState::self(/*isHost=*/true);
++    if (host == nullptr) return;
++    ALOGI("Waydroid: binder object sent to the host, starting the host binder thread pool");
++    host->startThreadPool();
++}
++
+ namespace {
+     bool waitForFrozenListenerRemovalCompletion() {
+ #if defined(LIBBINDER_DEFER_BC_REQUEST_FREEZE_NOTIFICATION)
+@@ -445,6 +467,9 @@
+             // flattened into `data` route through the correct ProcessState,
+             // and so the kernel freeBuffer path picks the right driver.
+             data.SetIsHost(isHostBinderHandle());
++            if (isHostBinderHandle()) {
++                startHostThreadPoolForCallbacks(data);
++            }
+             status = IPCThreadState::self(isHostBinderHandle())
+                              ->transact(binderHandle(), code, data, reply, flags);
+             if (reply != nullptr) {

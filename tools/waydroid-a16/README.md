@@ -14,7 +14,15 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
 - `felix-patches/<project path with / as _>/` — applied on top:
   - `frameworks/native`: re-apply libbinder's host-AIDL passthrough
     (`/dev/host_binder`), which WayDroid-ATV reverted; a Halium host serves
-    the gralloc allocator and camera provider as AIDL services;
+    the gralloc allocator and camera provider as AIDL services; and start a
+    host binder thread pool the first time a process sends a binder object to
+    a host service (`0003`): the camera provider calls back
+    (ICameraProviderCallback, ICameraDeviceCallback) over `/dev/host_binder`,
+    and without a thread reading them Waydroid's cameraserver deadlocked or
+    `openSession` failed with `Broken pipe`. With it the camera works in
+    Waydroid (switched with Ubuntu Touch by google-felix
+    `felix-waydroid-camera-follow`, since the provider serves one camera
+    service at a time);
   - `vendor/waydroid/init`: `waydroid-preinit` keeps the `/dev/host_*` bind
     mounts (a `mknod` copy of a binderfs node can't be opened).
 - `install-to-phone.sh` — copies the images to the phone.
