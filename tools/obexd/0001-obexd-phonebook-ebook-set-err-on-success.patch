@@ -1,0 +1,12 @@
+--- a/obexd/plugins/phonebook-ebook.c	2026-12-09 19:16:47.877403306 +0000
++++ b/obexd/plugins/phonebook-ebook.c	2026-12-09 19:16:47.934754462 +0000
+@@ -262,6 +262,9 @@
+ 	data->query = e_book_query_to_string(query);
+ 	e_book_query_unref(query);
+ 
++	if (err)
++		*err = 0;
++
+ 	return data;
+ }
+ 

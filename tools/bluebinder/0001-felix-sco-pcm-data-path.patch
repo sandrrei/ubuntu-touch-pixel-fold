@@ -1,0 +1,61 @@
+diff --git a/bluebinder.c b/bluebinder.c
+index c6724d7..e3ffea6 100644
+--- a/bluebinder.c
++++ b/bluebinder.c
+@@ -527,6 +527,48 @@ host_read_callback(
+     return process_packets(proxy);
+ }
+ 
++/*
++ * felix (Pixel Fold) and other Tensor Pixels: HFP voice goes from the audio
++ * DSP (AoC) to the Broadcom controller over PCM, not over HCI. BlueZ asks for
++ * the HCI data path (0x00) in HCI_Enhanced_Setup_Synchronous_Connection, so
++ * the controller waits for SCO data on HCI that nobody sends (PulseAudio uses
++ * the fake SCO sink on Halium) and the car kit gets no audio. The Android
++ * Bluetooth stack sends the same command with the vendor PCM data path (0x01).
++ * Rewrite the input/output data path here. BLUEBINDER_SCO_DATA_PATH selects
++ * the value (default 1; 0 turns this off).
++ */
++#define HCI_OP_ENH_SETUP_SYNC_CONN 0x043d
++#define ENH_SYNC_PLEN 59
++#define ENH_SYNC_IN_DATA_PATH 50
++#define ENH_SYNC_OUT_DATA_PATH 51
++
++static
++void
++fixup_sco_data_path(
++    uint8_t *pkt,
++    uint16_t len)
++{
++    static int path = -1;
++    uint8_t *param;
++
++    if (path < 0) {
++        const char *env = getenv("BLUEBINDER_SCO_DATA_PATH");
++        path = env ? (int) strtol(env, NULL, 0) & 0xff : 0x01;
++    }
++
++    if (path == 0 || len != 4 + ENH_SYNC_PLEN || pkt[0] != HCI_COMMAND_PKT ||
++        (pkt[1] | (pkt[2] << 8)) != HCI_OP_ENH_SETUP_SYNC_CONN || pkt[3] != ENH_SYNC_PLEN)
++        return;
++
++    param = pkt + 4;
++    fprintf(stderr, "Enhanced Setup Synchronous Connection: data path in 0x%02x out 0x%02x -> 0x%02x\n",
++        param[ENH_SYNC_IN_DATA_PATH], param[ENH_SYNC_OUT_DATA_PATH], path);
++    if (param[ENH_SYNC_IN_DATA_PATH] == 0x00)
++        param[ENH_SYNC_IN_DATA_PATH] = path;
++    if (param[ENH_SYNC_OUT_DATA_PATH] == 0x00)
++        param[ENH_SYNC_OUT_DATA_PATH] = path;
++}
++
+ static
+ gboolean
+ process_packets(
+@@ -590,6 +632,7 @@ process_packet:
+         return G_SOURCE_CONTINUE;
+     }
+ 
++    fixup_sco_data_path((uint8_t *) proxy->host_buf, pktlen);
+     host_write_packet(proxy, proxy->host_buf, pktlen);
+ 
+     if (proxy->host_len > pktlen) {
