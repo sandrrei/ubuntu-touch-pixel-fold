@@ -72,6 +72,14 @@ Trouble downloading or flashing? Post in the [XDA thread](https://xdaforums.com/
 
 ## Installation
 
+> **Before you start — which Android?** Any recent Android is fine; updating to the latest
+> Android 17 by normal system update first matches the tested setup. The install keeps the
+> stock **Android 17 bootloader and baseband** and flashes only an **Android 16 base**
+> (vendor and system partitions, *without* `bootloader`/`radio`) for Halium 16.
+> Tested on bootloader `felix-17.0-16466937` with vendor `felix:16/CP1A.260505.005`.
+> Buying one? Check that **OEM unlocking** can be enabled (carrier units such as Verizon
+> can never be unlocked); the bootloader screen should say *Device state: locked (unlockable)*.
+
 Flash the prebuilt image above, or build it yourself. Pick the path for what the phone runs now:
 
 - **Coming from stock Android or another OS** — a fresh install that **erases the phone**: follow [docs/11-install-from-android.md](docs/11-install-from-android.md). It walks through unlocking, the backup, the bootloader-free Android 16 base, building and flashing.
@@ -119,6 +127,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 - [x] Full backup of all partitions + device info snapshot (procedure: [docs/03-backup-procedure.md](docs/03-backup-procedure.md), scripts in [scripts/](scripts/))
 - [x] Re-capture `fastboot getvar all` in unlocked state ([docs/logs/02-fastboot-getvar-unlocked.txt](docs/logs/02-fastboot-getvar-unlocked.txt): only `unlocked:yes` changed; bootloader, baseband and anti-rollback counters unchanged)
 - [x] **Go/no-go:** flash Android 14 factory image *without* `bootloader`/`radio` and confirm it boots on the Android 17 bootloader ✅
+- [x] **Moved to Halium 16 / Android 16 / kernel 6.1** (following UBports' Pixel 9 port); the Android 14 steps above are history — current install: [docs/11](docs/11-install-from-android.md)
 - [x] Collect `dmesg`, partition layout and vendor blob list → analysis in [docs/04-device-analysis.md](docs/04-device-analysis.md)
 
 ### Phase 2 — First boot
@@ -237,6 +246,8 @@ Stock Android 17 firmware kept on the device for now. Next: decide the Android/H
 ---
 
 ### 2026-11-27 — Android / Halium base decided
+
+> **Superseded:** the port later moved to Halium 16 on an Android 16 base (kernel 6.1). This section is kept as history.
 
 **Decision:** target **Halium 14**, running on the vendor side of the **last Android 14 felix factory image**, with the device tree and kernel taken from **LineageOS 21** (Android 14).
 
