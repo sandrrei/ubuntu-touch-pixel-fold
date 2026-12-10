@@ -31,7 +31,9 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
     (`syncActiveApps()` ignores the hidden launcher); and when the launcher
     comes to the front of a per-app window (Home/Recents in an app opened
     from a notification while Waydroid was closed), switch to the full UI
-    (`0002`, not within 3 s of `showApp()`);
+    (`0002`, not within 3 s of `showApp()`); and forward no group summaries
+    and read spannable titles/texts (`0003`): opening a WhatsApp chat gave
+    empty (black) bubbles in Lomiri;
   - `frameworks/base`: `UsbDeviceManager` ignores the host's USB state
     (reports `DISCONNECTED` unless `persist.waydroid.usb_state_from_host=true`):
     the USB port belongs to the host (adb, USB networking), and Android Auto

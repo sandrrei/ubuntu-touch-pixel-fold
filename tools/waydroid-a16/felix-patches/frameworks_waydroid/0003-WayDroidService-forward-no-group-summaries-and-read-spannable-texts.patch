@@ -1,0 +1,62 @@
+WayDroidService: forward no group summaries and read spannable texts
+
+With persist.waydroid.forward_notifications, opening a WhatsApp chat gave
+several empty (black) notification bubbles in Lomiri:
+- group summaries were forwarded as notifications of their own (Android does
+  not show them alone); some have no title or text at all (the Google app's
+  weather group summary), others repeat "2 new messages" on every update;
+- titles and texts read with Bundle.getString() came out empty when the app
+  used a SpannableString (WhatsApp, the Google app).
+
+Skip FLAG_GROUP_SUMMARY, read EXTRA_TITLE/EXTRA_TEXT as CharSequence with
+EXTRA_BIG_TEXT and the last EXTRA_TEXT_LINES as fallbacks, and forward
+nothing when both title and text are empty.
+
+--- a/services/java/id/waydro/server/WayDroidService.java	2026-12-10 23:18:22.155000000 +0000
++++ b/services/java/id/waydro/server/WayDroidService.java	2026-12-10 23:18:37.529000000 +0000
+@@ -491,10 +491,31 @@
+                 if (notification.isForegroundService()) {
+                     return;
+                 }
++                /* Group summaries ("2 new messages", or no text at all, e.g.
++                 * the Google app's weather group) are not shown on their own
++                 * by Android; forwarded, they gave extra and empty (black)
++                 * bubbles in the host every time an app updated its group. */
++                if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
++                    return;
++                }
+ 
+                 String appName = _getAppName(packageName);
+-                String summary = notification.extras.getString(Notification.EXTRA_TITLE, "");
+-                String body = notification.extras.getString(Notification.EXTRA_TEXT, "");
++                /* Titles and texts are often SpannableStrings (WhatsApp, the
++                 * Google app): Bundle.getString() returns the default for
++                 * them, which gave empty bubbles. */
++                String summary = extraText(notification, Notification.EXTRA_TITLE);
++                String body = extraText(notification, Notification.EXTRA_TEXT);
++                if (body.isEmpty())
++                    body = extraText(notification, Notification.EXTRA_BIG_TEXT);
++                if (body.isEmpty()) {
++                    CharSequence[] lines = notification.extras.getCharSequenceArray(
++                            Notification.EXTRA_TEXT_LINES);
++                    if (lines != null && lines.length > 0 && lines[lines.length - 1] != null)
++                        body = lines[lines.length - 1].toString();
++                }
++                if (summary.isEmpty() && body.isEmpty()) {
++                    return;
++                }
+ 
+                 List<INotifications.Action> hostActions = new LinkedList<INotifications.Action>();
+                 Map<String, PendingIntent> actionMap = new HashMap<String, PendingIntent>();
+@@ -915,6 +936,11 @@
+         }
+     }
+ 
++    private static String extraText(Notification n, String key) {
++        CharSequence cs = n.extras.getCharSequence(key);
++        return cs == null ? "" : cs.toString();
++    }
++
+     private int mLastForegroundTaskId = -1;
+     private volatile long mLastShowAppMs;
+ 
