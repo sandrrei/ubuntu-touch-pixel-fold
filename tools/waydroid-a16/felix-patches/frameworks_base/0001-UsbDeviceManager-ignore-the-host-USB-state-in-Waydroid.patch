@@ -1,0 +1,36 @@
+UsbDeviceManager: ignore the host's USB state in Waydroid
+
+The USB port of a Waydroid host phone belongs to the host (adb, USB
+networking); Android in the container cannot use it (MtpServer: Failed to
+start usb driver!), but UsbDeviceManager still followed the host's android_usb
+uevents and broadcast USB_STATE connected/configured. Android Auto takes that
+for the car's cable and ends a wireless session at every plug or unplug
+(GH_USB_CONNECTED, "Projection type 1 released").
+
+Report the gadget as DISCONNECTED unless
+persist.waydroid.usb_state_from_host=true. Charging is still reported by the
+battery service.
+
+--- a/services/usb/java/com/android/server/usb/UsbDeviceManager.java	2026-12-10 22:21:06.083000000 +0000
++++ b/services/usb/java/com/android/server/usb/UsbDeviceManager.java	2026-12-10 22:21:06.122000000 +0000
+@@ -841,6 +841,20 @@
+         public void updateState(String state) {
+             int connected, configured;
+ 
++            /* Waydroid: the USB port belongs to the host (adb, USB networking
++             * of Ubuntu Touch); Android here cannot use it (MtpServer fails).
++             * Reporting the host's cable as an Android USB connection made
++             * Android Auto drop a wireless session at every plug/unplug: it
++             * takes USB_STATE connected=true for the car's cable. Charging is
++             * still reported by the battery service. Set
++             * persist.waydroid.usb_state_from_host=true for the old behaviour. */
++            if (!SystemProperties.getBoolean("persist.waydroid.usb_state_from_host", false)) {
++                if (!"DISCONNECTED".equals(state) && DEBUG) {
++                    Slog.d(TAG, "Waydroid: ignoring host USB state " + state);
++                }
++                state = "DISCONNECTED";
++            }
++
+             if ("DISCONNECTED".equals(state)) {
+                 connected = 0;
+                 configured = 0;

@@ -1,0 +1,28 @@
+WayDroidService: showApp keeps the full UI when it is already open
+
+Tapping a Waydroid notification in Ubuntu Touch (LinkedIn message) calls
+showApp(), which switched waydroid.active_apps to the app even when the full
+UI was open. Home and Recents then changed the Android task, but
+syncActiveApps() ignores the hidden launcher, so the host window stayed on the
+app and looked stuck (also after removing the app from Recents).
+
+When active_apps is "Waydroid", only front the app and keep the full-UI mode.
+Per-app mode is still used when Waydroid is closed.
+
+--- a/services/java/id/waydro/server/WayDroidService.java	2026-12-10 21:29:19.707000000 +0000
++++ b/services/java/id/waydro/server/WayDroidService.java	2026-12-10 21:29:19.722000000 +0000
+@@ -1266,6 +1266,14 @@
+                 Log.w(TAG, "showApp: nothing launchable for " + packageName);
+                 return false;
+             }
++            /* Full UI already open (e.g. a notification tapped while the
++             * Waydroid window shows the launcher): only bring the app to the
++             * front and keep the full-UI window. Switching to per-app mode
++             * here left the window stuck on the app: Home and Recents change
++             * the Android task, but syncActiveApps() ignores the hidden
++             * launcher, so active_apps and the host window stayed on it. */
++            if ("Waydroid".equals(SystemProperties.get("waydroid.active_apps", "none")))
++                return frontOrLaunch(packageName, "waydroid:showApp");
+             /* Mode first: the hwcomposer only creates a window for the app it
+              * is already in per-app mode for. */
+             SystemProperties.set("waydroid.active_apps", packageName);

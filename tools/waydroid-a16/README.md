@@ -25,6 +25,15 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
     service at a time);
   - `vendor/waydroid/init`: `waydroid-preinit` keeps the `/dev/host_*` bind
     mounts (a `mknod` copy of a binderfs node can't be opened).
+  - `frameworks/waydroid`: `WayDroidService.showApp()` keeps the full UI when
+    it is already open: tapping a Waydroid notification in Lomiri switched to
+    per-app mode, and Home/Recents then left the window stuck on the app
+    (`syncActiveApps()` ignores the hidden launcher);
+  - `frameworks/base`: `UsbDeviceManager` ignores the host's USB state
+    (reports `DISCONNECTED` unless `persist.waydroid.usb_state_from_host=true`):
+    the USB port belongs to the host (adb, USB networking), and Android Auto
+    took every plug/unplug of the host's cable for the car's cable and ended a
+    wireless session. Charging is still reported by the battery service.
 - `install-to-phone.sh` — copies the images to the phone.
 
 On the phone, put the images where Waydroid treats them as preinstalled
