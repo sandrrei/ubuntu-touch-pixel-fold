@@ -28,7 +28,10 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
   - `frameworks/waydroid`: `WayDroidService.showApp()` keeps the full UI when
     it is already open: tapping a Waydroid notification in Lomiri switched to
     per-app mode, and Home/Recents then left the window stuck on the app
-    (`syncActiveApps()` ignores the hidden launcher);
+    (`syncActiveApps()` ignores the hidden launcher); and when the launcher
+    comes to the front of a per-app window (Home/Recents in an app opened
+    from a notification while Waydroid was closed), switch to the full UI
+    (`0002`, not within 3 s of `showApp()`);
   - `frameworks/base`: `UsbDeviceManager` ignores the host's USB state
     (reports `DISCONNECTED` unless `persist.waydroid.usb_state_from_host=true`):
     the USB port belongs to the host (adb, USB networking), and Android Auto

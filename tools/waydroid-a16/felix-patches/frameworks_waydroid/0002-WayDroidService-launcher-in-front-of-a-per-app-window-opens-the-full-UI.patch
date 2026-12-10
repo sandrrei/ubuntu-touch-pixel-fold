@@ -1,0 +1,50 @@
+WayDroidService: launcher in front of a per-app window opens the full UI
+
+A notification tapped while Waydroid was closed opens the app in a per-app
+window. Home or Recents in that window brings the hidden launcher to the
+front, which syncActiveApps() ignored, so waydroid.active_apps and the host
+window stayed on the app (LinkedIn, 2026-12-10). Switch to the full UI
+instead, where the launcher and Recents work; not within 3 s of showApp(),
+when the launcher can be in front for a moment before the app's activity.
+
+--- a/services/java/id/waydro/server/WayDroidService.java	2026-12-10 22:59:56.919000000 +0000
++++ b/services/java/id/waydro/server/WayDroidService.java	2026-12-10 22:59:56.944000000 +0000
+@@ -916,6 +916,7 @@
+     }
+ 
+     private int mLastForegroundTaskId = -1;
++    private volatile long mLastShowAppMs;
+ 
+     private void syncActiveApps() {
+         publishTaskList();
+@@ -954,8 +955,21 @@
+             return;
+         // The hidden launcher in front means "everything backgrounded", not an app switch
+         for (String hidden : SystemProperties.get("waydroid.blacklist_apps", "").split(":")) {
+-            if (pkg.equals(hidden))
++            if (pkg.equals(hidden)) {
++                /* In a per-app window the launcher comes to the front when the
++                 * user presses Home or Recents (or the app closes). Staying in
++                 * per-app mode left the window stuck on the old app (opened
++                 * from a notification while Waydroid was closed): switch the
++                 * window to the full UI, where the launcher and Recents work.
++                 * Not right after showApp(), when the launcher can be in front
++                 * for a moment before the app's activity. */
++                if (SystemClock.uptimeMillis() - mLastShowAppMs > 3000) {
++                    Log.i(TAG, "Launcher in front of per-app window " + current
++                            + ": switching to the full UI");
++                    SystemProperties.set("waydroid.active_apps", "Waydroid");
++                }
+                 return;
++            }
+         }
+         Log.i(TAG, "Foreground task changed, active_apps " + current + " -> " + pkg);
+         SystemProperties.set("waydroid.active_apps", pkg);
+@@ -1276,6 +1290,7 @@
+                 return frontOrLaunch(packageName, "waydroid:showApp");
+             /* Mode first: the hwcomposer only creates a window for the app it
+              * is already in per-app mode for. */
++            mLastShowAppMs = SystemClock.uptimeMillis();
+             SystemProperties.set("waydroid.active_apps", packageName);
+             return frontOrLaunch(packageName, "waydroid:showApp");
+         }
