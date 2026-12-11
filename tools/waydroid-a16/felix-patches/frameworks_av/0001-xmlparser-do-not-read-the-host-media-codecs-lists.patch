@@ -1,0 +1,29 @@
+From: Sandro <sandrrei@users.noreply.github.com>
+Subject: [PATCH] media: xmlparser: do not read the host's media codecs lists
+
+Waydroid looks for media_codecs*.xml in the host's /odm_extra/etc and
+/vendor_extra/etc before its own /vendor/etc, for hosts whose hardware codec
+service Waydroid can reach. On the Pixel Fold (Halium 16) the host's lists
+(c2.exynos.*) were found first and Waydroid's own media_codecs.xml with the
+FFmpeg and AOSP software codecs was never read: "component 'c2.ffmpeg.h264.decoder'
+not found in xml", no video decoder at all in `dumpsys media.player`, and
+apps that use MediaCodec (WhatsApp) played videos with sound only. The host's
+codec service is not reachable from Waydroid here, so leave the host dirs out.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../include/media/stagefright/xmlparser/MediaCodecsXmlParser.h | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/media/libstagefright/xmlparser/include/media/stagefright/xmlparser/MediaCodecsXmlParser.h b/media/libstagefright/xmlparser/include/media/stagefright/xmlparser/MediaCodecsXmlParser.h
+--- a/media/libstagefright/xmlparser/include/media/stagefright/xmlparser/MediaCodecsXmlParser.h
++++ b/media/libstagefright/xmlparser/include/media/stagefright/xmlparser/MediaCodecsXmlParser.h
+@@ -39,8 +39,6 @@ public:
+     // /vendor/etc.
+     static std::vector<std::string> getDefaultSearchDirs() {
+         return { "/product/etc",
+-                 "/odm_extra/etc",
+-                 "/vendor_extra/etc",
+                  "/odm/etc",
+                  "/vendor/etc",
+                  "/system/etc" };

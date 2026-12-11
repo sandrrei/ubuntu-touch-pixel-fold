@@ -39,6 +39,13 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
     the USB port belongs to the host (adb, USB networking), and Android Auto
     took every plug/unplug of the host's cable for the car's cable and ended a
     wireless session. Charging is still reported by the battery service.
+  - `frameworks/av`: the media codecs XML parser no longer reads the host's
+    `/odm_extra/etc` and `/vendor_extra/etc` before Waydroid's own `/vendor/etc`.
+    The host's lists (`c2.exynos.*`, a codec service Waydroid cannot reach
+    here) were found first, Waydroid's `media_codecs.xml` with the FFmpeg and
+    AOSP software codecs was never read, and there was no video decoder at all:
+    apps that use MediaCodec (WhatsApp) played videos with sound only, while
+    Chrome/YouTube (own decoders) worked.
 - `install-to-phone.sh` — copies the images to the phone.
 
 On the phone, put the images where Waydroid treats them as preinstalled
