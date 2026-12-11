@@ -1,0 +1,112 @@
+felix: re-apply the display configuration when a fold switch left the compositor stopped
+
+2026-12-11: the phone was unfolded with the screen off, the power key pressed and
+the phone folded again within ~5 s, while the screen was switching off. The fold
+re-apply stopped the compositor (QtCompositor::stop) but no QtCompositor::start
+followed: black screen on both panels until a forced reboot. Over a whole day of
+logs every other stop had its start within 2 s.
+
+After a fold switch the watcher now checks, QTMIR_FOLD_CHECK_MS (default 4000)
+later, that the compositor runs again (ScreensModel's onCompositorStarting /
+onCompositorStopping), and if not re-applies the display configuration, at most
+3 times ("qtmir.fold: compositor still stopped ..."; "giving up" after the
+third). A new lid event ends the check. QTMIR_FOLD_CHECK_MS=0 disables it.
+
+Against qtmir ubports/24.04-2.x with 0001-0007 applied.
+
+diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserver/screenscontroller.cpp
+--- a/src/platforms/mirserver/screenscontroller.cpp	2026-12-11 14:31:01.544000000 +0000
++++ b/src/platforms/mirserver/screenscontroller.cpp	2026-12-11 14:31:07.365000000 +0000
+@@ -42,7 +42,7 @@
+ 
+ namespace mg = mir::graphics;
+ 
+-namespace qtmir { bool qtmirFoldablePanels(); }
++namespace qtmir { bool qtmirFoldablePanels(); bool qtmirCompositing(); }
+ 
+ // Foldables (QTMIR_FOLDABLE_PANELS=1): watch the lid switch of the Hall sensor
+ // input device and re-apply the display configuration when the phone is folded
+@@ -181,6 +181,36 @@
+             std::this_thread::sleep_for(std::chrono::milliseconds(100));
+     }
+ 
++    // A switch while the display power was changing (screen going off, power
++    // key) once left the compositor stopped: QtCompositor::stop without a start,
++    // black screen until a reboot. Check QTMIR_FOLD_CHECK_MS (default 4000)
++    // after the switch and re-apply the configuration, at most 3 times. A new
++    // lid event ends the check: the main loop handles it.
++    void checkCompositorRestarted(int fd)
++    {
++        static const int checkMs = qEnvironmentVariableIsSet("QTMIR_FOLD_CHECK_MS")
++            ? qEnvironmentVariableIntValue("QTMIR_FOLD_CHECK_MS") : 4000;
++        if (checkMs <= 0)
++            return;
++        for (int attempt = 1; attempt <= 3 && !m_stop; attempt++) {
++            int waited = 0;
++            while (waited < checkMs && !m_stop) {
++                pollfd pfd{fd, POLLIN, 0};
++                if (::poll(&pfd, 1, 200) != 0)
++                    return;
++                waited += 200;
++            }
++            if (m_stop || qtmir::qtmirCompositing())
++                return;
++            qWarning().nospace() << "qtmir.fold: compositor still stopped " << checkMs
++                                 << " ms after the switch, re-applying display configuration (attempt "
++                                 << attempt << ")";
++            m_onFoldChanged();
++        }
++        if (!m_stop && !qtmir::qtmirCompositing())
++            qWarning("qtmir.fold: compositor still stopped, giving up");
++    }
++
+     void run()
+     {
+         int fd = -1;
+@@ -232,6 +262,7 @@
+                               << ", re-applying display configuration";
+             m_onFoldChanged();
+             runSwitchCommand();
++            checkCompositorRestarted(fd);
+         }
+         if (fd >= 0)
+             ::close(fd);
+diff -ru a/src/platforms/mirserver/screensmodel.cpp b/src/platforms/mirserver/screensmodel.cpp
+--- a/src/platforms/mirserver/screensmodel.cpp	2026-12-11 14:31:01.544000000 +0000
++++ b/src/platforms/mirserver/screensmodel.cpp	2026-12-11 14:31:07.365000000 +0000
+@@ -36,11 +36,18 @@
+ #include <qpa/qwindowsysteminterface.h>
+ 
+ // std
++#include <atomic>
+ #include <memory>
+ 
+ namespace mg = mir::graphics;
+ 
+-namespace qtmir { bool qtmirFoldablePanels(); }
++namespace qtmir {
++bool qtmirFoldablePanels();
++
++// felix: whether the compositor runs, for the fold watcher (other thread)
++static std::atomic<bool> compositorRunning{false};
++bool qtmirCompositing() { return compositorRunning.load(); }
++}
+ 
+ #define DEBUG_MSG qCDebug(QTMIR_SCREENS).nospace() << "ScreensModel[" << this <<"]::" << __func__
+ 
+@@ -88,6 +95,7 @@
+     updateInternal(); // must handle all hardware changes before starting the renderer
+ 
+     m_compositing = true;
++    qtmir::compositorRunning = true;
+     m_orientationSensor->start();
+     startRenderer();
+ }
+@@ -96,6 +104,7 @@
+ {
+     DEBUG_MSG << "()";
+     m_compositing = false;
++    qtmir::compositorRunning = false;
+     m_orientationSensor->stop();
+     haltRenderer(); // must stop all rendering before handling any hardware changes
+ 
