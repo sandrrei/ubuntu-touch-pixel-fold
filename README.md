@@ -186,7 +186,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ❌ |
-| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; camera; optional Magisk for apps that check for root, see [docs/09](docs/09-waydroid-magisk.md); apps that need a Play Integrity verdict do not work, see [docs/09](docs/09-waydroid-magisk.md#apps-that-need-a-play-integrity-verdict--not-possible-in-waydroid)) |
+| Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; camera; public image without Google apps and how to add them: [docs/14](docs/14-waydroid-public-image.md); optional Magisk for apps that check for root, see [docs/09](docs/09-waydroid-magisk.md); apps that need a Play Integrity verdict do not work, see [docs/09](docs/09-waydroid-magisk.md#apps-that-need-a-play-integrity-verdict--not-possible-in-waydroid)) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested
 
