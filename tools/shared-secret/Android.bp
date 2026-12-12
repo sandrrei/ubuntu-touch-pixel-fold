@@ -1,0 +1,13 @@
+// Build inside an Android 16 tree (we use tools/waydroid-a16/src):
+//   source build/envsetup.sh && lunch <the waydroid target> && m felix-shared-secret
+// then push out/.../felix-shared-secret into the Halium `android` container.
+cc_binary {
+    name: "felix-shared-secret",
+    srcs: ["main.cpp"],
+    shared_libs: [
+        "libbinder_ndk",
+        "android.hardware.security.sharedsecret-V1-ndk",
+    ],
+    vendor: true,
+    cflags: ["-Wall", "-Werror"],
+}
