@@ -156,5 +156,5 @@ Commit new patches and this README, and update the table below.
 
 | Patch | In the image on the test phone |
 |---|---|
-| `external_stagefright-plugins/0001` (AV1, AAC) | no, through the overlay since 2026-12-17 |
+| `external_stagefright-plugins/0001` (AV1, AAC) | yes, since 2026-12-18 |
 | all others | yes, since 2026-12-11 |
