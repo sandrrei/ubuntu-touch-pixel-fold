@@ -162,6 +162,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 - [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
 - [x] GPS (also for Android apps in Waydroid)
 - [x] Fingerprint (enrolment in System Settings and lockscreen unlock, via the AIDL bridge `tools/biometry-fp-aidl`)
+- [x] NFC: reading cards and tags (`nfcd` with the binder plugin on the AIDL NFC HAL; the ST HAL must not control the NFC clock, `STNFC_CONTROL_CLK=0` in [google-felix](https://github.com/sandrrei/google-felix))
 - [x] Waydroid with Android 16 (own build, Mali GPU acceleration, GPS, camera, sleep with the screen off)
 - [ ] UBports Installer support and OTA updates
 - [ ] Submit the device to [devices.ubuntu-touch.io](https://devices.ubuntu-touch.io)
@@ -188,6 +189,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
 | GPS | ✅ (location service; Android apps in Waydroid get the position too) |
 | Fingerprint | ✅ (side power-button sensor: enrol in System Settings → Security & Privacy → Biometrics, unlock from the lockscreen. The FPC service starts on every boot after `felix-shared-secret` sets up the TEE key that Halium never agreed; biometryd talks to the AIDL fingerprint HAL through [`tools/biometry-fp-aidl`](tools/biometry-fp-aidl), a new `libbiometry_fp_api.so` (upstream only supports the HIDL HAL). Needs a passcode; wake the screen, then rest the finger on the button without pressing) |
+| NFC | ✅ (cards are read: ISO-DEP / Type 4A tested; `nfcd` + `nfcd-binder-plugin` from the UBports repo on the AIDL HAL of the ST54J. Needs `STNFC_CONTROL_CLK=0` in the vendor `libnfc-hal-st.conf`, otherwise the HAL switches the chip's reference clock off and every discovery ends in a clock error. NDEF tags, Android apps in Waydroid and card emulation not tested) |
 | Waydroid | 🟡 (Android 16: Mali GPU acceleration, display, Play Store, sound, keyboard, rotation, fold/unfold, GPS, sleep with the screen off, chat notifications kept in the messaging menu; camera; public image without Google apps and how to add them: [docs/14](docs/14-waydroid-public-image.md); optional Magisk for apps that check for root, see [docs/09](docs/09-waydroid-magisk.md); apps that need a Play Integrity verdict do not work, see [docs/09](docs/09-waydroid-magisk.md#apps-that-need-a-play-integrity-verdict--not-possible-in-waydroid)) |
 
 Legend: ✅ working · 🟡 partial · ❌ not working / not tested

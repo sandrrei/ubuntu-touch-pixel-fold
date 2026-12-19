@@ -436,7 +436,7 @@ The indicator could fall back to the slot order instead of -1 for other paths; w
 | `fps_hal` (fingerprint HAL) fails to open the sensor and restarts in a loop, through trusty | ~1 000 `fpc_tac` log lines in 30 s | stopped (fingerprint not used yet) |
 | Bluetooth: the HCI core's PM notifier sends commands to the vhci `hci0` (bluebinder → Android BT HAL); the HAL takes `bthal_wakelock`, SystemSuspend aborts, the commands time out | `userspace-abort`; `Bluetooth: hci0: Opcode 0x0c1a failed: -110` 2 s after `PM: suspend entry` | kernel patch: `HCI_QUIRK_NO_SUSPEND_NOTIFIER` for vhci ([kernel/patches](https://github.com/sandrrei/google-felix/tree/main/kernel/patches), upstream [MR !12](https://gitlab.com/ubports/porting/community-ports/android12/generic/kernel-android-common/-/merge_requests/12)) |
 
-`felix-power-tweaks` (system service, after `lxc-android-config.service`) makes sure modem logging stays off and stops `vendor.health-gs201`, `fps_hal`, `gxp_logging`, `edgetpu_logging` (DSP/TPU diagnostic logging) and `nfc_hal_service` (NFC is not used).
+`felix-power-tweaks` (system service, after `lxc-android-config.service`) makes sure modem logging stays off and stops `vendor.health-gs201`, `fps_hal`, `gxp_logging`, `edgetpu_logging` (DSP/TPU diagnostic logging), and until 2026-12-19 also `nfc_hal_service` (NFC was not used yet; it now runs for `nfcd`).
 
 Do not make a unit `Wants=lxc@android.service`: Ubuntu Touch starts the container from `lxc-android-config.service`, so that unit exits at once ("Container is already running") and its `lxc-stop` then shuts Android down a minute later (black screen, no compositor).
 

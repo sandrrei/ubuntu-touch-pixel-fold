@@ -52,7 +52,8 @@ With the release:
 ## New hardware and features, not started
 
 - [ ] Wi-Fi calling (VoWiFi). After VoLTE: the same modem interface, but the calls go through an encrypted tunnel (ePDG) over Wi-Fi. The carrier configuration of MEO allows it
-- [ ] NFC, reading and writing tags. The chip is an `st21nfc`; `felix-power-tweaks` stops its service today to save battery. First step: `nfcd` with the binder plugin
+- [x] NFC, reading cards (2026-12-19): `nfcd` + binder plugin on the AIDL HAL, with `STNFC_CONTROL_CLK=0` in the overlay copy of `libnfc-hal-st.conf`; `felix-power-tweaks` no longer stops `nfc_hal_service`
+- [ ] NFC: battery overnight with NFC on, an NDEF tag (read and write), the switch on the System Settings NFC page, NFC for Android apps in Waydroid
 - [ ] Contactless payments. Depends on NFC, and on a bank or wallet application that accepts this phone: may not be possible
 - [ ] UWB. The kernel has `aoc_uwb_*` devices. First find out whether anything on Ubuntu Touch could use it
 
