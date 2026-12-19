@@ -1,0 +1,43 @@
+wifi: skip Wi-Fi devices without a connection in the network details
+
+On phones with more than one Wi-Fi device the details page took the first one, which
+had no active connection, and Network() threw DontCare outside any try: the app aborted.
+
+--- a/plugins/wifi/wifidbushelper.cpp	2026-12-19 14:06:47.768000000 +0000
++++ b/plugins/wifi/wifidbushelper.cpp	2026-12-19 14:06:47.781000000 +0000
+@@ -485,6 +485,11 @@
+         if (type_v.toUInt() == 2 /* NM_DEVICE_TYPE_WIFI */) {
+             auto ac_path_var = iface.property("ActiveConnection");
+             QString ac_path = ac_path_var.value<QDBusObjectPath>().path();
++            // Some phones have more than one Wi-Fi device (Pixel Fold: wlan0, wlan1 for the
++            // hotspot, aware_nmi0). Skip those without a connection: their empty connection
++            // path made Network() throw an uncaught DontCare and the app abort.
++            if (ac_path.isEmpty() || ac_path == "/")
++                continue;
+             QDBusInterface ac_iface(NM_SERVICE, ac_path, NM_ACTIVE_CONNECTION_IFACE, m_systemBusConnection);
+ 
+             // we take connection in order to have path for network.device for password
+@@ -507,8 +512,12 @@
+                 qDebug() << "Ip4Config is not valid or cannot be converted to QDBusObjectPath";
+             }
+ 
+-            Network network(conn_path_var.value<QDBusObjectPath>().path());
+-            m_networkPropertiesModel.setPassword(network.password);
++            try {
++                Network network(conn_path_var.value<QDBusObjectPath>().path());
++                m_networkPropertiesModel.setPassword(network.password);
++            } catch (const Network::DontCare &) {
++                qWarning() << "Could not read the connection of" << ac_path;
++            }
+             auto ip4name = iface.property("IpInterface").toString();
+ 
+             // https://doc.qt.io/qt-5/qnetworkaddressentry.html
+@@ -610,6 +619,8 @@
+                     return true;
+                 }
+                 QString ac_path = ac_path_var.value<QDBusObjectPath>().path();
++                if (ac_path.isEmpty() || ac_path == "/")
++                    continue;   // another Wi-Fi device without a connection
+                 QDBusInterface ac_iface(NM_SERVICE, ac_path, NM_ACTIVE_CONNECTION_IFACE, m_systemBusConnection);
+                 auto conn_path_var = ac_iface.property("Connection");
+                 if(!conn_path_var.isValid()) {
