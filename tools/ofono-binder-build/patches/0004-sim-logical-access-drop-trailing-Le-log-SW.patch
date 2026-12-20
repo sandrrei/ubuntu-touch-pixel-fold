@@ -1,0 +1,39 @@
+diff --git a/src/binder_sim.c b/src/binder_sim.c
+index cd722cb..cd785c0 100644
+--- a/src/binder_sim.c
++++ b/src/binder_sim.c
+@@ -2232,6 +2232,8 @@ binder_sim_logical_access_get_results_cb(
+             if (binder_sim_io_response_ok(res)) {
+                 cb(binder_error_ok(&err), res->data, res->data_len, cbd->data);
+             } else {
++                ofono_warn("%sAPDU on channel %u: SW %02X %02X",
++                    self->log_prefix, cbd->channel, res->sw1, res->sw2);
+                 cb(binder_error_sim(&err, res->sw1, res->sw2), NULL, 0,
+                     cbd->data);
+             }
+@@ -2321,6 +2323,8 @@ binder_sim_logical_access_cb(
+                 cb(binder_error_ok(&err), res->data, res->data_len,
+                     cbd->data);
+             } else {
++                ofono_warn("%sAPDU on channel %u: SW %02X %02X",
++                    self->log_prefix, cbd->channel, res->sw1, res->sw2);
+                 cb(binder_error_sim(&err, res->sw1, res->sw2), NULL, 0,
+                     cbd->data);
+             }
+@@ -2354,6 +2358,16 @@ binder_sim_logical_access(
+         pdu[0], cb, data);
+ 
+     GASSERT(len >= 5);
++    /*
++     * Case 4 commands built by ofono (e.g. AUTHENTICATE from sim-auth)
++     * end with an Le byte after Lc data bytes. The radio HAL takes P3
++     * as Lc and the data as is, so a trailing Le makes the data one
++     * byte longer than P3 and the card answers "wrong length".
++     */
++    if (len > 5 && len - 5 == (unsigned int)pdu[4] + 1) {
++        DBG_(self, "dropping trailing Le %02X", pdu[len - 1]);
++        len--;
++    }
+     if (len > 5) {
+         hex_data = tmp = binder_encode_hex(pdu + 5, len - 5);
+     } else {
