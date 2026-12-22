@@ -23,6 +23,15 @@ repo.ubports.com 24.04-2.x.
   `0aa8511` (1.1.39): set `matchAllRuleAllowed` for the internet PDN too. Without
   it the modem could reject the internet PDN with 2253 when the phone tried to
   bring mobile data back after the network dropped it.
+- `0004-sim-logical-access-drop-trailing-Le-log-SW.patch` — SIM requests on a
+  logical channel: oFono ends the APDU with an Le byte and the plugin counted it
+  as data, so the card refused AUTHENTICATE. Needed for Wi-Fi calling
+  ([felix-vowifi](../felix-vowifi)). Also logs the card's status word on errors.
+- `0005-upstream-5734b27-sim-io-not-left-active-after-apdu.patch` — backport of
+  upstream `5734b27`: SIM I/O stayed marked as active after an APDU, which
+  blocked changes of the preferred network mode.
+- `0006-upstream-bffd545-no-double-unref-of-apdu-request.patch` — backport of
+  upstream `bffd545`: an APDU request was released twice.
 
 The patches are applied when the source is cloned; apply a new one by hand to an
 existing `src-*` folder.

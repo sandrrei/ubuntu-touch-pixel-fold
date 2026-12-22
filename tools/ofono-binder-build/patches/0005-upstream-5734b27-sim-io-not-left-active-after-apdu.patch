@@ -1,0 +1,42 @@
+From 5734b270273bbfc7e7ed7e5b8731f40d75a3c9fd Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Tue, 10 Nov 2026 13:30:22 +0100
+Subject: [PATCH] [ofono-binder] Don't leave SIM I/O marked active after an
+ APDU
+
+Both logical channel APDU completion callbacks cleared cbd->req_id
+before the request was finished. binder_sim_session_cbd_unref() and,
+for a 0x61 GET RESPONSE follow-up, binder_sim_session_cbd_start()
+then passed NULL to binder_sim_card_sim_io_finished(), which ignores
+it, so the request stayed in sim_io_pending for the lifetime of the
+card. With SIM I/O permanently "active", preferred network mode
+changes were refused and radio capability switching waited forever.
+
+Leave req_id alone: the follow-up request start and the final unref
+already finish whatever request it holds.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ src/binder_sim.c | 2 --
+ 1 file changed, 2 deletions(-)
+
+diff --git a/src/binder_sim.c b/src/binder_sim.c
+index cd722cb..a643939 100644
+--- a/src/binder_sim.c
++++ b/src/binder_sim.c
+@@ -2220,7 +2220,6 @@ binder_sim_logical_access_get_results_cb(
+     BinderSim* self = cbd->self;
+     struct ofono_error err;
+ 
+-    cbd->req_id = 0;
+     if (status != RADIO_TX_STATUS_OK) {
+         DBG_(self, "iccTransmitApduLogicalChannel tx failed");
+     } else if (error != RADIO_ERROR_NONE) {
+@@ -2288,7 +2287,6 @@ binder_sim_logical_access_cb(
+     BinderSim* self = cbd->self;
+     struct ofono_error err;
+ 
+-    cbd->req_id = 0;
+     if (status != RADIO_TX_STATUS_OK) {
+         DBG_(self, "iccTransmitApduLogicalChannel tx failed");
+     } else if (error != RADIO_ERROR_NONE) {
