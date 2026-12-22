@@ -1,0 +1,24 @@
+From: Sandro Rei <sandrrei@users.noreply.github.com>
+Subject: [PATCH] waydroid-init: make the settings file belong to system
+
+The Waydroid options page of Settings (uid system) could not save anything:
+"Failed to update config file: /data/misc/waydroid_settings".
+
+/data/misc is 01771 system:misc. With fs.protected_regular=2 on the host
+(the default on Ubuntu) the kernel refuses to open an existing file with
+O_CREAT in a sticky, group-writable directory unless the file belongs to the
+caller or to the owner of the directory, whatever its mode is. The file was
+root:system 0660. Owned by system it can be saved.
+
+diff --git a/waydroid-init/settings.cpp b/waydroid-init/settings.cpp
+--- a/waydroid-init/settings.cpp
++++ b/waydroid-init/settings.cpp
+@@ -24,7 +24,7 @@ WaydroidSettings::WaydroidSettings(const std::string &settingsPath, bool overrid
+     this->overrideProps = overrideProps;
+     Log::info("Using settings file: {}", settingsPath);
+ 
+-    if (!Utils::setFilePermission(settingsPath, AID_ROOT, AID_SYSTEM, 0660)) {
++    if (!Utils::setFilePermission(settingsPath, AID_SYSTEM, AID_SYSTEM, 0660)) {
+         Log::warn("Failed to setup file permission for {}", settingsPath);
+     }
+ 

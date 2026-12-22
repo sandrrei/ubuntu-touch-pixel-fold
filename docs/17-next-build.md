@@ -38,6 +38,7 @@ With the release:
 ## Next Waydroid image
 
 - [ ] `external_stagefright-plugins/0001` (video in Facebook): built 2026-12-17, not on the test phone yet; after installing it, remove the overlay file from the phone, step 5 of the guide
+- [ ] `vendor_waydroid_init/0002` (Settings > System > Waydroid options could not save: the file belonged to root, and `fs.protected_regular=2` on the host refuses that): written 2026-12-22, not built. After installing it: change one harmless option, restart Waydroid, check that it stays
 - [x] upload to the share: dated folder, and a copy in `waydroid`, because `felix-waydroid-setup` downloads only from there (2026-12-17; the same for every new image)
 
 ## To look into (found with `felix-report` on 2026-12-17)
