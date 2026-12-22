@@ -51,7 +51,7 @@ With the release:
 
 ## New hardware and features, not started
 
-- [ ] Wi-Fi calling (VoWiFi). Calls work from a test tool (2026-12-22, [docs/18](18-vowifi.md)), in software and without the modem's IMS stack. Left: outgoing calls on the phone, HD voice, and a service with the normal Phone app that switches between VoLTE and Wi-Fi
+- [ ] Wi-Fi calling (VoWiFi). Calls work from a test tool (2026-12-22, [docs/18](18-vowifi.md)), in software and without the modem's IMS stack. Left: HD voice, and a service with the normal Phone app that switches between VoLTE and Wi-Fi
 - [x] NFC, reading cards (2026-12-19): `nfcd` + binder plugin on the AIDL HAL, with `STNFC_CONTROL_CLK=0` in the overlay copy of `libnfc-hal-st.conf`; `felix-power-tweaks` no longer stops `nfc_hal_service`
 - [ ] NFC: battery overnight with NFC on, an NDEF tag (read and write), the switch on the System Settings NFC page, NFC for Android apps in Waydroid
 - [ ] Contactless payments. Depends on NFC, and on a bank or wallet application that accepts this phone: may not be possible

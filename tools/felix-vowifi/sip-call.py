@@ -335,7 +335,7 @@ class Call:
 
 
 REASONS = {403: "refused by MEO", 404: "number does not exist", 408: "no answer", 410: "number changed",
-           480: "not available (off, no coverage or no answer)", 484: "incomplete number", 486: "BUSY",
+           480: "not available (off, no coverage or no answer)", 484: "incomplete number", 486: "BUSY or turned down",
            487: "cancelled", 488: "no common codec", 580: "MEO wants preconditions",
            600: "BUSY", 603: "the other side REJECTED the call", 606: "no common codec"}
 

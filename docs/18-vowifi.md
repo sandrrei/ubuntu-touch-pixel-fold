@@ -52,13 +52,13 @@ on the Tensor modem; this is not tested.
 | Incoming call, the voice sent back as an echo, 43 s | ✅ AMR-WB, 1729 packets received, 0 lost |
 | Incoming call with the Fold's microphone and earpiece, 15 s | ✅ G.711, voice both ways, 0 lost |
 | Microphone and loudspeaker (sound test, no call) | ✅ |
-| Outgoing call | written and simulated, **not tested on the phone yet** |
+| Outgoing call, answered, 16 s | ✅ ringing seen, voice both ways, 0 lost, no echo heard |
+| Outgoing call, not answered: the network forwards it (`181`), then `486` | ✅ reported and ended cleanly |
 
 ## Still to do
 
-- Outgoing calls on the phone.
 - HD voice (AMR-WB).
 - A service in place of the script: register at start, renew every hour, switch
   between VoLTE and Wi-Fi, and use the normal Phone app through oFono.
 - Emergency calls: must always use the mobile network until this is studied.
-- SMS over Wi-Fi, loss of Wi-Fi during a call, echo, Bluetooth, battery use.
+- SMS over Wi-Fi, loss of Wi-Fi during a call, Bluetooth, battery use.
