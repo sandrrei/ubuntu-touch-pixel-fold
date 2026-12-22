@@ -39,6 +39,11 @@ Written against 3.4.1 as found in github.com/woodyst/lomiri-location-service
 The patch is checked with `patch --dry-run` first; if it does not apply at that commit,
 the provider differs from the one read and the patch must be redone against it.
 
+## Patches
+
+- `0001-gpsd-provider-keep-running-while-any-update-is-wanted.patch`: reads every message gpsd sends (the stock provider read one a second, so positions fell behind), keeps running while any update is wanted, reconnects to gpsd.
+- `0002-gpsd-provider-velocity-and-heading-before-position.patch`: sends the speed and heading of a fix before its position, so that a position goes out with the speed of the same fix (the speed shown in the car was about 2 s behind).
+
 ## Install (Fold)
 
     adb push ~/dev/ubuntu-touch-pixel-fold/tools/lomiri-location-service /home/phablet/lls   # ThinkPad

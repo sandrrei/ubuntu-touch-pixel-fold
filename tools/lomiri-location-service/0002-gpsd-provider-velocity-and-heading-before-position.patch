@@ -1,0 +1,63 @@
+gpsd provider: send velocity and heading before the position of the same fix
+
+--- a/src/location_service/com/lomiri/location/providers/gpsd/provider.cpp	2026-12-19 12:22:22.027000000 +0000
++++ b/src/location_service/com/lomiri/location/providers/gpsd/provider.cpp	2026-12-19 12:22:36.356000000 +0000
+@@ -112,6 +112,30 @@
+ {
+     auto data = gpsdata->fix;
+ 
++    // Velocity and heading first, then the position: a position should go out with the
++    // speed and heading of the same fix. Sent after it, the speed shown in the car seemed
++    // about one fix (1 s) late (to be confirmed with this change).
++    if (isfinite(data.speed))
++    {
++        cul::Update<cul::Velocity> update
++        {
++            data.speed * cul::units::MetersPerSecond,
++            cul::Clock::now()
++        };
++        mutable_updates().velocity(update);
++    }
++
++    if (isfinite(data.track))
++    {
++        cul::Update<cul::Heading> update
++        {
++            data.track * cul::units::Degrees,
++            cul::Clock::now()
++        };
++
++        mutable_updates().heading(update);
++    }
++
+     if (isfinite(data.latitude) && isfinite(data.longitude)) {
+         cul::Position pos
+         {
+@@ -134,27 +158,6 @@
+         cul::Update<cul::Position> update(pos);
+         mutable_updates().position(update);
+     }
+-
+-    if (isfinite(data.speed))
+-    {
+-        cul::Update<cul::Velocity> update
+-        {
+-            data.speed * cul::units::MetersPerSecond,
+-            cul::Clock::now()
+-        };
+-        mutable_updates().velocity(update);
+-    }
+-
+-    if (isfinite(data.track))
+-    {
+-        cul::Update<cul::Heading> update
+-        {
+-            data.track * cul::units::Degrees,
+-            cul::Clock::now()
+-        };
+-
+-        mutable_updates().heading(update);
+-    }
+ }
+ 
+ cul::Provider::Ptr culpg::Provider::create_instance(const cul::ProviderFactory::Configuration& config)
