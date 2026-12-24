@@ -21,9 +21,19 @@ Ready in the overlay, check them on a clean install:
 - [ ] fingerprint bridge v3
 - [ ] `felix-data-watchdog` with the DNS check
 - [ ] `felix-waydroid-power`: Android leaves Doze before anything else when the screen comes on
+- [ ] charge limit switch in System Settings > Battery
+- [ ] System Settings, Wi-Fi: the details of a network no longer close the application
+- [ ] `felix-auto-timezone`: the time zone follows the country of the mobile network
+- [ ] NFC reads cards (`STNFC_CONTROL_CLK=0`)
+- [ ] GPS from the car radio, and orbit data for a faster first position
+- [ ] `felix-waydroid-power` thaws Waydroid when it gets frozen (it kept the phone awake)
+- [ ] VoLTE, experimental, off by default: `felix-volte` and three `fx` entries (2026-12-24). On a clean install check: off after the first boot and calls work; on, reboot, still registered; off, reboot, still off
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:
+
+- [ ] keep `google-felix/ota`: it holds the base system of 2026-11-28, and `prepare-fake-ota.sh` uses it as long as it is there. Without it the current base is downloaded, which we have not compared with the files we replace
+- [ ] `chmod 644` for new libraries and configuration, `755` for scripts: the build copies the modes as they are
 
 - [ ] every file in `usr/libexec/felix/` and `usr/bin/` is executable: `git ls-files -s overlay/system/usr/libexec/felix overlay/system/usr/bin | grep ^100644` shows only data files
 - [ ] each new service has its link in `multi-user.target.wants/`
@@ -39,7 +49,13 @@ With the release:
 
 - [ ] `external_stagefright-plugins/0001` (video in Facebook): built 2026-12-17, not on the test phone yet; after installing it, remove the overlay file from the phone, step 5 of the guide
 - [ ] `vendor_waydroid_init/0002` (Settings > System > Waydroid options could not save: the file belonged to root, and `fs.protected_regular=2` on the host refuses that): written 2026-12-22, not built. After installing it: change one harmless option, restart Waydroid, check that it stays
+- [ ] `frameworks_waydroid/0004` (playback controls and unchanged updates are not sent to Lomiri: on 2026-12-23 a notification lit the screen every 8.5 s for 8 minutes): written 2026-12-24, not built. Copy it to `~/dev/waydroid-a16/felix-patches/frameworks_waydroid/` first
 - [x] upload to the share: dated folder, and a copy in `waydroid`, because `felix-waydroid-setup` downloads only from there (2026-12-17; the same for every new image)
+
+## Known problem, cause not found
+
+- [ ] 2026-12-24: no picture on either display after about 9 hours of video in Waydroid; the system was alive, a reboot fixed it. `felix-black-report` collects what is needed if it happens again. Put it in `CHANGES.md` if the image is released before the cause is known
+- [ ] After a power-off with the charger connected the phone starts in charger mode with a black screen: hold the power button for about 10 s. To confirm
 
 ## To look into (found with `felix-report` on 2026-12-17)
 

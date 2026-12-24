@@ -1,0 +1,74 @@
+WayDroidService: do not forward playback controls and unchanged updates
+
+Every update of an Android notification was sent to the host, where Lomiri
+shows a bubble and lights the screen for 5 seconds. Skip the playback controls
+of media players (media session or CATEGORY_TRANSPORT) and updates whose title
+and text are the ones already shown.
+
+Not built and not tested on a phone yet.
+
+--- a/services/java/id/waydro/server/WayDroidService.java	2026-12-24 09:33:18.784000000 +0000
++++ b/services/java/id/waydro/server/WayDroidService.java	2026-12-24 09:33:18.809000000 +0000
+@@ -121,6 +121,9 @@
+     // Map android notification id -> host notification id
+     private Map<String, Integer> mNotificationIdMap = new HashMap<String, Integer>();
+ 
++    // Map android notification id -> title and text last sent to the host
++    private Map<String, String> mNotificationTextMap = new HashMap<String, String>();
++
+     // Map (host notification id, host action id) -> PendingIntent
+     private Map<Integer, Map<String, PendingIntent>> mNotificationActionsMap = new HashMap<Integer, Map<String, PendingIntent>>();
+ 
+@@ -443,6 +446,7 @@
+ 
+     private void registerNotificationListener() {
+         mNotificationIdMap.clear();
++        mNotificationTextMap.clear();
+         mNotificationActionsMap.clear();
+         mSystemNotificationListener = new NotificationListenerService() {
+             private INotifications.ImageData getImageData(Notification notification) {
+@@ -499,6 +503,14 @@
+                     return;
+                 }
+ 
++                /* Playback controls are not messages. A player updates them each
++                 * time it pauses or resumes; forwarded, each update lit the
++                 * host's screen for 5 s. */
++                if (notification.extras.containsKey(Notification.EXTRA_MEDIA_SESSION)
++                        || Notification.CATEGORY_TRANSPORT.equals(notification.category)) {
++                    return;
++                }
++
+                 String appName = _getAppName(packageName);
+                 /* Titles and texts are often SpannableStrings (WhatsApp, the
+                  * Google app): Bundle.getString() returns the default for
+@@ -516,6 +528,13 @@
+                 if (summary.isEmpty() && body.isEmpty()) {
+                     return;
+                 }
++                /* An update that shows nothing new (same title and text) must
++                 * not light the host's screen again. */
++                String shownText = summary + "\n" + body;
++                if (mNotificationIdMap.containsKey(key)
++                        && shownText.equals(mNotificationTextMap.get(key))) {
++                    return;
++                }
+ 
+                 List<INotifications.Action> hostActions = new LinkedList<INotifications.Action>();
+                 Map<String, PendingIntent> actionMap = new HashMap<String, PendingIntent>();
+@@ -563,6 +582,7 @@
+                 }
+ 
+                 mNotificationIdMap.put(key, newId);
++                mNotificationTextMap.put(key, shownText);
+                 mNotificationActionsMap.put(newId, actionMap);
+             }
+ 
+@@ -571,6 +591,7 @@
+                 String key = sbn.getKey();
+                 Integer id = mNotificationIdMap.get(key);
+                 mNotificationIdMap.remove(key);
++                mNotificationTextMap.remove(key);
+                 if (id != null) {
+                     mNotificationActionsMap.remove(id);
+                     mWaydroidNotifications.closeNotification(id);
