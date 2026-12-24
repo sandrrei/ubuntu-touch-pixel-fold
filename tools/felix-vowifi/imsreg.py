@@ -220,7 +220,7 @@ class Registration:
             "Allow: INVITE,ACK,CANCEL,BYE,UPDATE,PRACK,MESSAGE,OPTIONS,NOTIFY,REFER,INFO",
             "Authorization: Digest username=\"%s\",%s" % (IMPI, auth),
             "P-Access-Network-Info: IEEE-802.11;i-wlan-node-id=ffffffffffff",
-            "User-Agent: felix-vowifi-test/0.8",
+            "User-Agent: felix-vowifi/0.3",
             "Content-Length: 0", "", ""]
         raw = "\r\n".join(lines).encode()
         conn.s.sendall(raw)
@@ -302,7 +302,7 @@ class Registration:
         if m.code != 200:
             self.registered = False
             raise Failed("protected REGISTER: %s" % m.first)
-        self.registered = True
+        self.registered, self.expires = True, self.granted(m)
         # our public identity and the way out, for calls we make
         ids = [u for h in m.all("P-Associated-URI") for u in re.findall(r"<([^>]+)>", h)]
         self.identity = next((u for u in ids if u.startswith("sip:")), ids[0] if ids else "sip:" + IMPI)
@@ -319,6 +319,37 @@ class Registration:
             self.conn.s.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
             self.conn.s.close()
             self.conn = Conn((self.pcscf, self.port_ps), port)
+
+    def granted(self, m):
+        """Seconds MEO gives this registration, from our Contact in the 200."""
+        for h in m.all("Contact"):
+            if ":%d" % self.port_us in h.split(">")[0]:
+                x = re.search(r"expires=(\d+)", h)
+                if x:
+                    return int(x.group(1))
+        return int((m.all("Expires") or ["3600"])[0])
+
+    def refresh(self):
+        """REGISTER again before it ends. MEO may ask the SIM again: then there
+        are new SAs, and the ones before the previous are dropped."""
+        self.reconnect()
+        self.new_client()
+        m = self.request(self.conn, 600000, self.auth(), True)
+        asked = m.code == 401
+        if asked:
+            auts = self.solve(m)
+            if auts:
+                raise Failed("SIM out of sync")
+            old = self.conn
+            self.conn = Conn((self.pcscf, self.port_ps), self.port_c)
+            m = self.request(self.conn, 600000, self.auth(), True)
+            old.s.close()
+            self.sas = self.sas[-8:]
+        if m.code != 200:
+            self.registered = m.code not in (403, 404)
+            raise Failed("refresh: %s" % m.first)
+        self.expires = self.granted(m)
+        return asked
 
     def deregister(self):
         print("=== DE-REGISTER")

@@ -1,0 +1,13 @@
+#!/bin/bash
+# stand-in for ip: a "namespace" is a file, the route comes from a file
+N=$FELIX_RUN/netns
+case "$*" in
+  "-4 route get "*) if [ -e $FELIX_RUN/vpn ] && [ ! -e $FELIX_RUN/rule ]; then echo "$4 dev tailscale0 table 52 src 100.64.0.1"; else cat "$FELIX_RUN/route"; fi ;;
+  "-4 rule add pref 5190 to 192.0.2.1/32 lookup main") : > "$FELIX_RUN/rule" ;;
+  "-4 rule del pref 5190") [ -e "$FELIX_RUN/rule" ] || exit 2; rm "$FELIX_RUN/rule" ;;
+  "-4 route show table main") grep -q wlan "$FELIX_RUN/route" && echo "default via 10.0.0.1 dev wlan0 proto dhcp" ; true ;;
+  "netns list") [ -e $N ] && echo ims; true ;;
+  "netns pids ims") true ;;
+  "netns del ims") rm -f $N ;;
+  "netns exec ims "*) shift 3; exec "$@" ;;
+esac

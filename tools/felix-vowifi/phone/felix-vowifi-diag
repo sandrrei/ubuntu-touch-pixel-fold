@@ -1,0 +1,13 @@
+#!/bin/sh
+# What is going on with calls and the mobile network. Reads only, no numbers.
+P=/ril_0
+prop() { gdbus call --system --timeout 10 --dest org.ofono --object-path $P --method "org.ofono.$1.GetProperties" 2>&1 | tr ',' '\n' | grep -E "$2" | sed 's/^[ ({]*/  /'; }
+date
+echo "network:"; prop NetworkRegistration "'(Status|Name|Technology|Strength|Mode|MobileCountryCode)'"
+echo "radio:"; prop RadioSettings "TechnologyPreference"
+echo "ims:"; prop IpMultimediaSystem "Regist"
+echo "wifi state: $(cat /run/felix/vowifi-state 2>/dev/null || echo none)"
+echo "telepathy: $(pgrep -a telepathy-ofono | head -1)"; tr '\0' '\n' < /proc/$(pgrep -o telepathy-ofono)/environ 2>/dev/null | grep LD_PRELOAD
+echo "ofono, network and extension:"
+sudo journalctl -b -u ofono -o short --no-pager | grep -v ofonod-wrapper | grep -iE "shannon|registration|network" | grep -vE "[0-9]{9,}" | tail -40
+echo "denied by apparmor:"; sudo journalctl -b -k --no-pager | grep -i 'apparmor="DENIED"' | grep -i telepathy | tail -3

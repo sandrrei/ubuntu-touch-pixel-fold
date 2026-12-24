@@ -28,6 +28,7 @@ Ready in the overlay, check them on a clean install:
 - [ ] GPS from the car radio, and orbit data for a faster first position
 - [ ] `felix-waydroid-power` thaws Waydroid when it gets frozen (it kept the phone awake)
 - [ ] VoLTE, experimental, off by default: `felix-volte` and three `fx` entries (2026-12-24). On a clean install check: off after the first boot and calls work; on, reboot, still registered; off, reboot, still off
+- [ ] Wi-Fi calling, experimental, off after every boot (2026-12-24, [docs/18](18-vowifi.md)). **Before the build:** `tools/felix-vowifi/build.sh --overlay <google-felix>/overlay/system`. On a clean install check: switch in Settings > Cellular is off; on: a call both ways; off: VoLTE as before; reboot: off. The 12-24 image does not have it
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:
@@ -68,7 +69,7 @@ With the release:
 
 ## New hardware and features, not started
 
-- [ ] Wi-Fi calling (VoWiFi). Calls work from a test tool (2026-12-22, [docs/18](18-vowifi.md)), in software and without the modem's IMS stack. Left: HD voice, and a service with the normal Phone app that switches between VoLTE and Wi-Fi
+- [ ] Wi-Fi calling (VoWiFi): battery over a day, HD voice, second call ([docs/18](18-vowifi.md))
 - [x] NFC, reading cards (2026-12-19): `nfcd` + binder plugin on the AIDL HAL, with `STNFC_CONTROL_CLK=0` in the overlay copy of `libnfc-hal-st.conf`; `felix-power-tweaks` no longer stops `nfc_hal_service`
 - [ ] NFC: battery overnight with NFC on, an NDEF tag (read and write), the switch on the System Settings NFC page, NFC for Android apps in Waydroid
 - [ ] Contactless payments. Depends on NFC, and on a bank or wallet application that accepts this phone: may not be possible

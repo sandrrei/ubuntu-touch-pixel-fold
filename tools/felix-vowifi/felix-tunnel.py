@@ -3,7 +3,7 @@
 # The IKEv2/EAP-AKA tunnel to the operator's ePDG (felix-swu.py + SWu-IKEv2),
 # kept up, with the inner address on tun1 in the network namespace "ims".
 # Also applies the P-CSCF's own IPsec (imsesp.py) to the protected SIP ports.
-# Started by run.sh, not by hand.
+# Started by felix-vowifid, not by hand.
 
 import importlib.util
 import multiprocessing
@@ -17,7 +17,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 HOLD = int(os.environ.get("FELIX_HOLD", "600"))
 KEEPALIVE = 20
-ENV_FILE = "/run/felix-ims.env"
+ENV_FILE = os.environ.get("FELIX_ENV_FILE", "/run/felix-ims.env")
 sys.path.insert(0, os.path.join(HERE, "vendor"))
 sys.path.insert(0, HERE)
 import imsesp                                 # needs vendor/ (cryptography)
@@ -225,6 +225,15 @@ def connected(self):
     return upstream_connected(self)            # routes, ESP workers, main loop
 
 
+orig_rekey = S.swu.state_epdg_create_sa
+
+
+def rekey(self):
+    print("*** THE ePDG ASKS FOR NEW KEYS ***")
+    return orig_rekey(self)
+
+
+S.swu.state_epdg_create_sa = rekey
 S.swu.encapsulate_esp_packet = encap
 S.swu.decapsulate_esp_packet = decap
 S.swu.set_routes = set_routes

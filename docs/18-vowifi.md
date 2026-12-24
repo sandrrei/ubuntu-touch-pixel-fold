@@ -1,14 +1,15 @@
 # Wi-Fi calling (VoWiFi) on the Pixel Fold
 
-Research notes, 2026-12-20 to 2026-12-22. Status: **real calls over Wi-Fi work
-with voice in both directions, from a test tool**
-([tools/felix-vowifi](../tools/felix-vowifi)). It is not connected to the Phone
-app, so it is not usable for daily calls.
+Notes from 2026-12-20 to 2026-12-24. Status: **calls over Wi-Fi work with the
+normal Phone app, made and answered, with voice in both directions, and with a
+switch in System Settings** ([tools/felix-vowifi](../tools/felix-vowifi)).
+Experimental and off by default: used for one day so far.
 
 Tested only on one Pixel Fold with one operator (MEO, Portugal). Unlike
-[VoLTE](15-volte-shannon-ims.md), nothing here talks to the modem's IMS stack:
-the modem is only used to reach the SIM. The method should therefore not depend
-on the Tensor modem; this is not tested.
+[VoLTE](15-volte-shannon-ims.md), nothing here uses the modem's IMS stack: the
+modem is only used to reach the SIM. The method should therefore not depend on
+the Tensor modem; this is not tested. The connection to oFono does use the
+extension written for that modem.
 
 ## How it fits together
 
@@ -26,6 +27,28 @@ on the Tensor modem; this is not tested.
 4. **Sound.** PulseAudio, like any application: card profile `communication`,
    source `source.primary_input`, sink `sink.primary_output`.
 
+## From a test tool to the Phone app
+
+- **The service speaks the modem's language.** `felix-vowifid` answers on a Unix
+  socket with the same messages as the modem's IMS stack, so the oFono extension
+  for VoLTE ([ofono-ext-shannon](../tools/ofono-ext-shannon)) only needed a
+  second connection. Ring, answer, reject, dial, hang up and tones are the same
+  code for 4G and Wi-Fi.
+- **One switch.** The extension stops the modem's stack and its IMS connection,
+  then starts the service, and the other way round. Never during a call.
+- **LTE is left only when Wi-Fi leads somewhere.** The service checks that the
+  ePDG can be found and reached over Wi-Fi and says so in a file. Before that,
+  every attempt without Wi-Fi interrupted VoLTE.
+- **Microphone.** For a call telephony-service selects the PulseAudio profile
+  `voicecall`, the modem's own sound path, where applications record silence. The
+  service sets `communication` again and only then opens the microphone: a
+  recording opened in `voicecall` stays silent for good.
+- **No mobile network.** The Phone app refuses to dial when the modem has none,
+  because telepathy-ofono only looks at the modem. A small preloaded library
+  answers "registered" while the Wi-Fi registration is up.
+- **VPN.** With a Tailscale exit node the way to the ePDG was not Wi-Fi. A routing
+  rule for that one address goes past it.
+
 ## What made the difference
 
 | Symptom | Cause |
@@ -42,6 +65,11 @@ on the Tensor modem; this is not tested.
   one. A real service has to switch between the two.
 - Codecs offered: EVS, AMR-WB, AMR, G.722, G.711, G.729. The tool uses G.711
   because it needs no codec library.
+- An announcement (telephone switched off) comes as `181`, `183` with sound, and
+  ends with `500 Server Internal Error`. That is a normal end.
+- The MNC has to be sent with three digits (`006`). With `06` the ePDG refuses the
+  EAP request with notify 41112.
+- It accepts the registration from abroad (Spain).
 - The network announces SRVCC (moving a call to the mobile network). Not tried.
 
 ## Results (2026-12-22)
@@ -55,10 +83,22 @@ on the Tensor modem; this is not tested.
 | Outgoing call, answered, 16 s | ✅ ringing seen, voice both ways, 0 lost, no echo heard |
 | Outgoing call, not answered: the network forwards it (`181`), then `486` | ✅ reported and ended cleanly |
 
+With the service and the Phone app (2026-12-24, in Spain, roaming):
+
+| Test | Result |
+|---|---|
+| Registration after switching on | ✅ 3 to 7 s |
+| Call made, call answered, call rejected, from the Phone app | ✅ voice both ways, 0 packets lost |
+| Wi-Fi switched off, no call | ✅ back on 4G by itself |
+| Wi-Fi on again | ✅ registered over Wi-Fi after 6 s |
+| Switched off | ✅ VoLTE back |
+| Renewal of the registration, also during a call | simulator only |
+| Dialing without any mobile network | simulator only |
+| Loudspeaker, tones, SMS while on Wi-Fi, Bluetooth, many hours | not tested |
+
 ## Still to do
 
-- HD voice (AMR-WB).
-- A service in place of the script: register at start, renew every hour, switch
-  between VoLTE and Wi-Fi, and use the normal Phone app through oFono.
+- Battery use over a day. The keepalive every 20 s may keep the phone awake.
+- HD voice (AMR-WB), a second call, moving a call between Wi-Fi and 4G.
 - Emergency calls: must always use the mobile network until this is studied.
-- SMS over Wi-Fi, loss of Wi-Fi during a call, Bluetooth, battery use.
+- New IKE keys asked by the ePDG: not seen yet.

@@ -21,6 +21,7 @@ struct shannon_pdn {
     guint polls;
     gboolean active;
     gboolean query; /* don't activate, don't wait */
+    gboolean off;   /* close it */
 };
 
 typedef void (*DictFunc)(const char* key, DBusMessageIter* value, void* data);
@@ -222,7 +223,11 @@ static void activated(DBusPendingCall* call, void* data)
 
     if (reply) {
         dbus_message_unref(reply);
-        shannon_pdn_get_properties(self);
+        if (self->off) {
+            shannon_pdn_done(self, NULL);
+        } else {
+            shannon_pdn_get_properties(self);
+        }
     }
 }
 
@@ -232,7 +237,7 @@ static void shannon_pdn_set_active(ShannonPdn* self)
         self->context, OFONO_CONNECTION_CONTEXT_INTERFACE, "SetProperty");
     DBusMessageIter it, var;
     const char* name = "Active";
-    const dbus_bool_t on = TRUE;
+    const dbus_bool_t on = !self->off;
 
     dbus_message_iter_init_append(msg, &it);
     dbus_message_iter_append_basic(&it, DBUS_TYPE_STRING, &name);
@@ -240,7 +245,7 @@ static void shannon_pdn_set_active(ShannonPdn* self)
         DBUS_TYPE_BOOLEAN_AS_STRING, &var);
     dbus_message_iter_append_basic(&var, DBUS_TYPE_BOOLEAN, &on);
     dbus_message_iter_close_container(&it, &var);
-    ofono_info("shannon: activating %s", self->context);
+    ofono_info("shannon: %s %s", on ? "activating" : "closing", self->context);
     shannon_pdn_call(self, msg, ACTIVATE_TIMEOUT_MS, activated);
 }
 
@@ -296,7 +301,11 @@ static void got_contexts(DBusPendingCall* call, void* data)
     }
     dbus_message_unref(reply);
 
-    if (!self->context) {
+    if (self->off && !self->active) {
+        shannon_pdn_done(self, NULL);
+    } else if (self->off) {
+        shannon_pdn_set_active(self);
+    } else if (!self->context) {
         shannon_pdn_fail(self, "not configured in ofono");
     } else if (self->query && !self->active) {
         shannon_pdn_done(self, NULL);
@@ -337,6 +346,15 @@ ShannonPdn* shannon_pdn_query(const char* modem_path, ShannonPdnFunc func,
     ShannonPdn* self = shannon_pdn_activate(modem_path, func, user_data);
 
     self->query = TRUE;
+    return self;
+}
+
+ShannonPdn* shannon_pdn_deactivate(const char* modem_path, ShannonPdnFunc func,
+    void* user_data)
+{
+    ShannonPdn* self = shannon_pdn_activate(modem_path, func, user_data);
+
+    self->off = TRUE;
     return self;
 }
 

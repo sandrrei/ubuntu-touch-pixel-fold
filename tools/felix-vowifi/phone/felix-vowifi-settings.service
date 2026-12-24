@@ -1,0 +1,6 @@
+[Unit]
+Description=Felix: apply the Wi-Fi calling switch of System Settings
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/felix/felix-vowifi from-settings

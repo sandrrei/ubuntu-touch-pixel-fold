@@ -15,6 +15,9 @@ ShannonPdn* shannon_pdn_activate(const char* modem_path, ShannonPdnFunc func,
 /* Only reads the settings; info is NULL if the context isn't active */
 ShannonPdn* shannon_pdn_query(const char* modem_path, ShannonPdnFunc func,
     void* user_data);
+/* Closes the context; info is always NULL */
+ShannonPdn* shannon_pdn_deactivate(const char* modem_path, ShannonPdnFunc func,
+    void* user_data);
 void shannon_pdn_cancel(ShannonPdn* pdn);
 
 gboolean shannon_pdn_same_address(const ShannonPdnInfo* a,

@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# stand-in for PulseAudio's pactl: one droid card, state in $FAKE_PULSE
+import json, os, sys
+F = os.environ["FAKE_PULSE"]
+st = json.load(open(F)) if os.path.exists(F) else {"card": "default", "sink": "output-speaker", "source": "input-builtin_mic"}
+a = sys.argv[1:]
+if a[0] == "list":
+    if a[1] == "cards":
+        print("Card #0\n\tName: droid_card.primary\n\tProfiles:\n\t\tdefault: x\n\t\tvoicecall: x\n\t\tcommunication: x\n\tActive Profile: " + st["card"])
+    elif a[1] == "sinks":
+        print("Sink #0\n\tName: sink.primary_output\n\tMute: no\n\tVolume: mono: 1 / 100%\n\tPorts:\n\t\toutput-speaker: x\n\t\toutput-earpiece: x\n\tActive Port: " + st["sink"])
+    else:
+        print("Source #0\n\tName: source.primary_input\n\tMute: no\n\tVolume: mono: 1 / 100%\n\tPorts:\n\t\tinput-builtin_mic: x\n\tActive Port: " + st["source"])
+else:
+    st[{"set-card-profile": "card", "set-sink-port": "sink", "set-source-port": "source"}[a[0]]] = a[2]
+    json.dump(st, open(F + ".tmp%d" % os.getpid(), "w")); os.rename(F + ".tmp%d" % os.getpid(), F)
+    open(F + ".log", "a").write(" ".join(a) + "\n")

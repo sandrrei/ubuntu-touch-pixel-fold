@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+# microphone: a tone in "communication", zeros in "voicecall"; a recording that
+# was OPENED in another profile stays silent, like on the Fold
+import array, json, math, os, sys, time
+F = os.environ["FAKE_PULSE"]
+prof = lambda: json.load(open(F))["card"] if os.path.exists(F) else "default"
+deaf, n, t = prof() == "voicecall", 0, time.monotonic()
+open(F + ".log", "a").write("parec opened in %s\n" % prof())
+while True:
+    quiet = deaf or prof() == "voicecall"
+    sys.stdout.buffer.write(array.array("h", [0 if quiet else int(6000 * math.sin(6.28 * 440 * (n + i) / 8000)) for i in range(160)]).tobytes())
+    sys.stdout.buffer.flush(); n += 160; t += 0.02; time.sleep(max(0, t - time.monotonic()))

@@ -5,10 +5,11 @@
 set -euo pipefail
 VER="${1:-1.1.33}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PLUGIN="$HERE/../ofono-binder-build/src-$VER"
+BB="$HERE/../ofono-binder-build"
+PLUGIN="$BB/src-$VER"
 IMAGE=ofono-binder-build-arm64
 if [ ! -f "$PLUGIN/lib/build/release/libofonobinderpluginext.so.1" ] || ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
-    "$HERE/../ofono-binder-build/build.sh" "$VER"
+    "$BB/build.sh" "$VER"
 fi
 mkdir -p "$HERE/out"
 docker run --rm --platform linux/arm64 -u "$(id -u):$(id -g)" -v "$HERE":/src -v "$PLUGIN":/plugin:ro "$IMAGE" bash -c '
@@ -19,9 +20,9 @@ docker run --rm --platform linux/arm64 -u "$(id -u):$(id -g)" -v "$HERE":/src -v
       /plugin/lib/build/release/libofonobinderpluginext.so.1 \
       $(pkg-config --libs libgbinder gobject-2.0 glib-2.0 dbus-1)
   strip out/shannonext.so
-  gcc -w $CFLAGS test/test_ims.c test/fake_client.c test/fake_pdn.c src/shannon_ims.c src/shannon_msg.c \
+  gcc -w $CFLAGS test/test_ims.c test/fake_client.c test/fake_pdn.c test/fake_service.c src/shannon_wifi.c src/shannon_ims.c src/shannon_msg.c \
       src/shannon_call.c src/shannon_sms.c /plugin/lib/src/binder_ext_{ims,call,sms}.c -o /tmp/test_ims $(pkg-config --libs gobject-2.0 glib-2.0)
-  echo "tests (about 2.5 minutes) ..."
+  echo "tests (about 4 minutes) ..."
   /tmp/test_ims | grep -E "^(ok|not ok)"
 '
 ls -l "$HERE/out"

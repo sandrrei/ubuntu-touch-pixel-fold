@@ -10,6 +10,11 @@ typedef struct shannon_ims_config {
     guint slot;
     const char* flag_file;  /* registration is refused without this file */
     guint step_ms;          /* pause between the start-up messages */
+    const char* wifi_file;  /* calls go over Wi-Fi while this file exists */
+    const char* wifi_socket;
+    const char* wifi_ready; /* made by the service while the operator can be
+                             * reached over Wi-Fi; NULL: don't care */
+    guint wifi_retry_ms;    /* after a failure over Wi-Fi; 0: default */
 } ShannonImsConfig;
 
 /*
@@ -30,7 +35,7 @@ guint shannon_ims_send(BinderExtIms* ims, int msg, GBytes* payload,
     ShannonResponseFunc response, void* user_data);
 void shannon_ims_cancel_request(BinderExtIms* ims, guint id);
 
-/* FALSE while the phone isn't on LTE or 5G */
+/* FALSE while the phone isn't on LTE or 5G, nor registered over Wi-Fi */
 gboolean shannon_ims_can_call(BinderExtIms* ims);
 
 /* A call failed in an unusual way: register again */

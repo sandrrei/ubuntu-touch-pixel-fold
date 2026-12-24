@@ -58,7 +58,7 @@ class SAs:
         ihl = (p[0] & 15) * 4
         remote = socket.inet_ntoa(p[16:20])
         ports = struct.unpack("!HH", p[ihl:ihl + 4])
-        for sa in self.sas:
+        for sa in reversed(self.sas):          # the newest one first
             if sa["dir"] == "out" and sa["remote"] == remote and ports == (sa["lport"], sa["rport"]):
                 break
         else:

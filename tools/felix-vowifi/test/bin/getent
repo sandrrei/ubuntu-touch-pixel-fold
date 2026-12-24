@@ -1,0 +1,4 @@
+#!/bin/sh
+[ -e "$FELIX_RUN/nodns" ] && exit 2
+echo "192.0.2.1 STREAM epdg"
+echo "192.0.2.1 DGRAM"

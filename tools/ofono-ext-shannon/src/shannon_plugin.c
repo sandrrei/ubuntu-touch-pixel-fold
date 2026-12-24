@@ -7,6 +7,11 @@
  *
  *   flag  refuse to register to IMS unless this file exists (default: none)
  *   step  pause between the start-up messages, in ms (default: 1000)
+ *   wifi  calls go over Wi-Fi (felix-vowifid) while this file exists. Its
+ *         directory must exist when ofono starts (default: none)
+ *         A second file, the same name with "-ready", is made by the service
+ *         while the operator can be reached over Wi-Fi
+ *   socket  of felix-vowifid (default: /run/felix-vowifi.sock)
  *   path  D-Bus path of the modem (default: the one ofono uses)
  */
 #include "shannon_call.h"
@@ -24,6 +29,7 @@
 
 #define PLUGIN_NAME "shannon"
 #define DEFAULT_STEP_MS 1000
+#define DEFAULT_SOCKET "/run/felix-vowifi.sock"
 
 /* Slot */
 
@@ -105,14 +111,23 @@ static BinderExtSlot* shannon_plugin_new_slot(BinderExtPlugin* plugin,
 {
     const char* path = params ? g_hash_table_lookup(params, "path") : NULL;
     const char* step = params ? g_hash_table_lookup(params, "step") : NULL;
+    const char* socket = params ? g_hash_table_lookup(params, "socket") : NULL;
     ShannonSlot* slot = g_object_new(shannon_slot_get_type(), NULL);
     ShannonImsConfig config;
+    char* ready;
 
     config.modem_path = path ? path : radio->modem;
     config.slot = radio->slot_index;
     config.flag_file = params ? g_hash_table_lookup(params, "flag") : NULL;
     config.step_ms = step ? atoi(step) : DEFAULT_STEP_MS;
+    config.wifi_file = params ? g_hash_table_lookup(params, "wifi") : NULL;
+    config.wifi_socket = socket ? socket : DEFAULT_SOCKET;
+    config.wifi_retry_ms = 0;
+    ready = config.wifi_file ? g_strconcat(config.wifi_file, "-ready", NULL) :
+        NULL;
+    config.wifi_ready = ready;
     slot->ims = shannon_ims_new(&config);
+    g_free(ready);
     slot->call = shannon_call_new(slot->ims);
     slot->sms = shannon_sms_new(slot->ims);
     shannon_ims_set_listener(slot->ims, shannon_slot_indication, slot);
@@ -147,5 +162,5 @@ static void shannon_exit(void)
 }
 
 /* High priority: registered before the binder plugin reads its config */
-OFONO_PLUGIN_DEFINE(shannon, "Samsung Shannon IMS extension", "0.7",
+OFONO_PLUGIN_DEFINE(shannon, "Samsung Shannon IMS extension", "0.9",
     OFONO_PLUGIN_PRIORITY_HIGH, shannon_init, shannon_exit)

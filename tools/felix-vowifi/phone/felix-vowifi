@@ -1,0 +1,87 @@
+#!/bin/sh
+# felix: calls over Wi-Fi (VoWiFi). EXPERIMENTAL, off after every boot.
+#
+#   felix-vowifi           show the state
+#   felix-vowifi on        calls go over Wi-Fi; VoLTE is off meanwhile
+#   felix-vowifi off       VoLTE as it was before
+#   felix-vowifi from-settings   apply the switch of System Settings > Cellular
+#   felix-vowifi log       messages of the service and the extension (no numbers)
+#
+# If Wi-Fi is lost the phone goes back to VoLTE and tries Wi-Fi again later.
+# A switch waits for the end of a call. Emergency numbers never use it.
+set -u
+ROOT=${FELIX_ROOT:-}
+FLAG=$ROOT/run/felix/vowifi
+SETTINGS=$ROOT/home/phablet/.config/felix/vowifi-settings.conf    # written by System Settings too
+MODEM=${FELIX_MODEM:-/ril_0}
+registered() { gdbus call --system --timeout 10 --dest org.ofono --object-path "$MODEM" --method org.ofono.IpMultimediaSystem.GetProperties 2>/dev/null | grep -q "'Registered': <true>"; }
+tunnel() { ip netns list 2>/dev/null | grep -qw ims; }
+need_root() { [ "$(id -u)" = 0 ] || [ -n "$ROOT" ] || { echo "felix-vowifi: run it with sudo"; exit 1; }; }
+chosen() { grep -q '^on=true' "$SETTINGS" 2>/dev/null; }
+# keeps the switch in System Settings in step; writes only a change (no loop)
+mirror() {
+    if [ -e "$FLAG" ]; then v=true; else v=false; fi
+    if chosen; then c=true; else c=false; fi
+    [ "$v" = "$c" ] && [ -f "$SETTINGS" ] && return 0
+    mkdir -p "$(dirname "$SETTINGS")"
+    printf '[General]\non=%s\n' "$v" > "$SETTINGS.new"
+    chown phablet:phablet "$(dirname "$SETTINGS")" "$SETTINGS.new" 2>/dev/null
+    mv -f "$SETTINGS.new" "$SETTINGS"
+}
+switch_on() {
+    [ -d "$ROOT/run/felix" ] || { echo "/run/felix is missing: is the kit installed and the phone rebooted?"; return 1; }
+    [ -f "$ROOT/usr/libexec/felix/vowifi/swu_emulator.py" ] || { echo "the tunnel libraries are missing: this image was built without tools/felix-vowifi/build.sh --overlay"; return 1; }
+    systemctl start felix-vowifid || return 1
+    n=0; while [ $n -lt 25 ] && [ ! -S "$ROOT/run/felix-vowifi.sock" ]; do sleep 0.2; n=$((n + 1)); done
+    : > "$FLAG"; chmod 644 "$FLAG"
+    sleep 1; systemctl start felix-vowifid    # if it was just ending by itself
+}
+status() {
+    if [ -e "$FLAG" ]; then echo "Wi-Fi calling (experimental): on"; else echo "Wi-Fi calling (experimental): off"; fi
+    if registered; then
+        if tunnel; then echo "registered: yes, calls go over WI-FI"; else echo "registered: yes, calls go over 4G"; fi
+        [ -e "$FLAG" ] && [ ! -e "$FLAG-ready" ] && echo "waiting for a Wi-Fi that leads to the operator"
+    else
+        echo "registered: no, calls take the normal path"
+    fi
+}
+case ${1:-status} in
+    status) status ;;
+    on)
+        need_root
+        switch_on || exit 1
+        mirror
+        echo "switching, about 10 s ..."
+        n=0; while [ $n -lt "${FELIX_WAIT:-40}" ]; do tunnel && registered && break; sleep 1; n=$((n + 1)); done
+        status
+        tunnel && registered || echo "Not over Wi-Fi yet; it keeps trying while it is on. Messages: felix-vowifi log"
+        ;;
+    off)
+        need_root
+        rm -f "$FLAG"
+        mirror
+        echo "switching, about 10 s ..."
+        sleep 2; n=0
+        while [ $n -lt "${FELIX_WAIT:-40}" ] && tunnel; do sleep 1; n=$((n + 1)); done
+        if tunnel; then
+            echo "A call is still going on: it changes when the call ends."
+        else
+            [ "${FELIX_WAIT:-1}" = 0 ] || sleep 10      # the service ends by itself
+        fi
+        status
+        ;;
+    from-settings)
+        need_root
+        n=0
+        while [ $n -lt 5 ]; do          # the switch may move again meanwhile
+            if chosen && [ ! -e "$FLAG" ]; then switch_on || exit 1
+            elif ! chosen && [ -e "$FLAG" ]; then rm -f "$FLAG"
+            else break; fi
+            n=$((n + 1)); sleep 1
+        done ;;
+    mirror) need_root; mirror ;;
+    log)
+        sudo journalctl -b -u ofono -u felix-vowifid -o short --no-pager | grep -v ofonod-wrapper \
+            | grep -E "vowifid|shannon|python3|ended with" | tail -"${2:-80}" ;;
+    *) sed -n '2,12p' "$0"; exit 1 ;;
+esac

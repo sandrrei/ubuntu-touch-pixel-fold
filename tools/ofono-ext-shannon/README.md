@@ -32,6 +32,7 @@ without it the IMS data connection does not come up.
 | `shannon_sms.c` | incoming SMS and their acknowledgement (`BinderExtSms`) |
 | `shannon_pdn.c` | brings up oFono's `ims` context, reads address and P-CSCF |
 | `shannon_client.c` | HIDL client of `IOemSlsiRadioExternal` |
+| `shannon_wifi.c` | the same messages to `felix-vowifid` over a Unix socket |
 | `shannon_msg.c` | message payloads |
 | `test/` | state machine and D-Bus tests with a fake modem and a fake oFono |
 
@@ -48,6 +49,17 @@ address, the modem can't register again within 30 s, or a call fails in an
 unusual way. Calls then take the normal path (2G at MEO). It registers again
 5 s after LTE or 5G is back; if that fails, it waits 10 s, 20 s, ... up to
 10 min. On 2G or 3G no call is dialed over IMS.
+
+## Calls over Wi-Fi
+
+With `wifi=/run/felix/vowifi` in the `extPlugin` line, calls go to the service of
+[felix-vowifi](../felix-vowifi) while that file exists. The modem's IMS stack and
+the `ims` context are stopped first, because the operator keeps one registration
+per phone. LTE is left only while `/run/felix/vowifi-ready` exists too, which the
+service makes when the operator can be reached over Wi-Fi. If Wi-Fi is lost the
+extension goes back to LTE; if there is Wi-Fi but no registration it tries again
+after 1, 2, 4 ... 10 min. No change happens during a call. The VoLTE switch does
+not affect calls over Wi-Fi.
 
 ## Switch in the settings
 

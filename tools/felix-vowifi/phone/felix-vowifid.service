@@ -1,0 +1,12 @@
+# Calls over Wi-Fi, experimental. Started by felix-vowifi on, never at boot.
+[Unit]
+Description=felix: Wi-Fi calling (VoWiFi)
+After=ofono.service
+
+[Service]
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 FELIX_FLAG=/run/felix/vowifi
+ExecStart=/usr/bin/python3 /usr/libexec/felix/vowifi/felix-vowifid
+Restart=on-failure
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=90

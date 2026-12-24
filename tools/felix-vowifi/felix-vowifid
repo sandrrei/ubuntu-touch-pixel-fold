@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# felix-vowifid: calls over Wi-Fi (VoWiFi) for the Pixel Fold on Ubuntu Touch.
+# One client at a time connects to /run/felix-vowifi.sock and talks to it as if
+# it were the modem's IMS stack (proto.py). It does nothing until told to
+# (START), and it does not try again by itself: when the tunnel or the
+# registration is lost it says "not registered" and cleans up. Whether to try
+# again, or to go to LTE, is the client's decision.
+# The operator keeps ONE registration per phone: VoLTE must be off before START.
+import os
+import pwd
+import re
+import select
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+import power
+import proto
+from proto import log
+
+E = os.environ.get
+SOCKET = E("FELIX_SOCKET", proto.SOCKET)
+RUN = E("FELIX_RUN", "/run")
+MODEM = E("FELIX_MODEM", "/ril_0")
+TUNNEL = E("FELIX_TUNNEL", HERE + "/felix-tunnel.py")
+WORKER = E("FELIX_WORKER", HERE + "/worker.py")
+POLL = float(E("FELIX_ROUTE_POLL", "300"))
+SETTLE = float(E("FELIX_SETTLE", "3"))        # s a changed network may take to come back
+STATE = RUN + "/felix/vowifi-state"            # for the switch in System Settings
+READY = RUN + "/felix/vowifi-ready"            # the ePDG can be reached over Wi-Fi
+FLAG = E("FELIX_FLAG")                        # switched off when missing
+IDLE = float(E("FELIX_IDLE", "60"))           # s to live without it
+NETNS = "ims"
+RULE = "5190"                                 # priority of our routing rule
+ENV_FILE, CHOICE = RUN + "/felix-ims.env", RUN + "/felix-audio-choice.json"
+COUNTRY = {"268": "351"}                      # MCC: numbers without prefix we can complete
+
+
+class Problem(Exception):
+    pass
+
+
+def output(*cmd, timeout=15):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              timeout=timeout, universal_newlines=True).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def sim():
+    """IMSI, IMEI, MCC and MNC from oFono."""
+    if E("FELIX_IMSI"):
+        return E("FELIX_IMSI"), E("FELIX_IMEI", ""), "268", "06"
+
+    def prop(iface, name):
+        text = output("gdbus", "call", "--system", "--dest", "org.ofono", "--object-path", MODEM,
+                      "--method", "org.ofono.%s.GetProperties" % iface)
+        m = re.search(r"'%s': <'(\d+)'>" % name, text)
+        return m.group(1) if m else ""
+    imsi = prop("SimManager", "SubscriberIdentity")
+    mcc, mnc = prop("SimManager", "MobileCountryCode"), prop("SimManager", "MobileNetworkCode")
+    if not (imsi and mcc and mnc):
+        raise Problem("the SIM is not ready")
+    return imsi, prop("Modem", "Serial"), mcc, mnc
+
+
+def route(host):
+    """(device, our address) of the way to `host`; None unless it is Wi-Fi."""
+    m = re.search(r"\bdev (\S+).*?\bsrc (\S+)", output("ip", "-4", "route", "get", host, timeout=5))
+    return m.groups() if m and m.group(1).startswith("wlan") else None
+
+
+def epdgs(mcc, mnc, timeout=15):
+    name = "epdg.epc.mnc%s.mcc%s.pub.3gppnetwork.org" % (mnc.zfill(3), mcc)
+    hosts = []
+    for l in output("getent", "ahostsv4", name, timeout=timeout).splitlines():
+        if l.split()[0] not in hosts:
+            hosts.append(l.split()[0])
+    return hosts
+
+
+def direct(host=None):
+    """The way to the ePDG by the normal routing table, past a VPN such as a
+    Tailscale exit node (its rules start at 5210); without `host`: undo."""
+    for _ in range(5):                         # also what a crash has left
+        if subprocess.call(["ip", "-4", "rule", "del", "pref", RULE], stderr=subprocess.DEVNULL):
+            break
+    if host and subprocess.call(["ip", "-4", "rule", "add", "pref", RULE, "to", host + "/32", "lookup", "main"]):
+        log("could not add the routing rule")
+
+
+def netns_exists():
+    return any(l.split()[:1] == [NETNS] for l in output("ip", "netns", "list").splitlines())
+
+
+# What is worth a line in the journal while the tunnel opens and runs
+NEWS = re.compile(r"^(===|\*\*\*|SIM|ESP negotiated|keepalive|answered|No |HOLD|TIMEOUT|Traceback)"
+                  r"|FAILED|MISSING|Error|DELETE|REFUSED|FAILURE")
+
+
+def follow(stream, tail):
+    """Output of a child process into the journal, masked. For the tunnel
+    (`tail`: a list) only the news; the last lines are kept for a failure."""
+    for raw in stream:
+        line = raw.decode(errors="replace").rstrip()
+        if not line or tail is not None and ("Deprecat" in line or "self.pn" in line
+                                             or line.startswith(("ESP in", "ESP out", "UDP in"))
+                                             and "FAILED" not in line):
+            continue
+        if tail is None:
+            print(proto.mask(line), flush=True)
+        elif NEWS.search(line):
+            log("tunnel: " + line)
+        else:
+            tail.append(line)
+            del tail[:-40]
+    stream.close()
+
+
+class Session(threading.Thread):
+    """One tunnel with one registration. `ctl` carries the worker's messages;
+    it reports end-of-file when everything has been cleaned up."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.ctl, self.far = socket.socketpair()
+        self.stop_wanted, self.gone = threading.Event(), threading.Event()
+        self.tunnel = self.worker = self.epdg = self.path = None
+        self.lock = threading.Lock()
+
+    def child(self, cmd, env, tunnel, **k):
+        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             start_new_session=True, **k)
+        p.tail = [] if tunnel else None
+        threading.Thread(target=follow, args=(p.stdout, p.tail), daemon=True).start()
+        return p
+
+    def stop(self):
+        with self.lock:
+            self.stop_wanted.set()
+            self.to_worker(proto.STOP)
+
+    def network_gone(self):
+        with self.lock:
+            self.gone.set()
+            self.stop_wanted.set()
+            self.to_worker(proto.NETWORK_GONE)
+
+    def to_worker(self, msg):
+        if self.worker:
+            try:
+                self.ctl.sendall(proto.pack(proto.REQUEST, msg))
+            except OSError:
+                pass
+
+    def open_tunnel(self, host, imsi, imei, mcc, mnc):
+        direct(host)
+        path = route(host)
+        if not path:
+            m = re.search(r"\bdev (\S+)", output("ip", "-4", "route", "get", host, timeout=5))
+            raise Problem("the way to the operator is not Wi-Fi but %s" % (m.group(1) if m else "missing"))
+        self.epdg, self.path = host, path
+        for f in (ENV_FILE, RUN + "/felix-sa.json"):
+            if os.path.exists(f):
+                os.unlink(f)
+        env = dict(os.environ, FELIX_IMSI=imsi, FELIX_IMEI=imei, FELIX_SRC=path[1], FELIX_HOLD="2000000000",
+                   FELIX_ENV_FILE=ENV_FILE, PYTHONUNBUFFERED="1")
+        log("opening the tunnel over %s" % path[0])
+        self.tunnel = self.child([sys.executable, TUNNEL, "-d", host, "-s", path[1], "-a", "ims", "-M", mcc,
+                                  "-N", mnc.zfill(3), "-m", "ofono", "-n", NETNS], env, True, stdin=subprocess.PIPE)
+        end = time.monotonic() + 45
+        while not os.path.exists(ENV_FILE):
+            if self.stop_wanted.is_set():
+                return None
+            if self.tunnel.poll() is not None or time.monotonic() > end:
+                time.sleep(0.2)                # its last words
+                for line in self.tunnel.tail:
+                    log("tunnel, before it failed: " + line)
+                self.close_tunnel()
+                return None
+            time.sleep(0.2)
+        self.stop_wanted.wait(1)               # routes and packet workers
+        with open(ENV_FILE) as f:
+            return dict(l.rstrip("\n").split("=", 1) for l in f if "=" in l)
+
+    def close_tunnel(self):
+        p, self.tunnel = self.tunnel, None
+        if not p:
+            return
+        try:
+            p.stdin.write(b"q\n")              # tells the ePDG
+            p.stdin.close()
+        except OSError:
+            pass
+        try:
+            p.wait(2 if self.gone.is_set() else 10)
+        except subprocess.TimeoutExpired:
+            log("the tunnel did not end by itself")
+        try:
+            os.killpg(p.pid, signal.SIGKILL)   # also its packet workers
+        except OSError:
+            pass
+        p.wait()
+
+    def bring_up(self):
+        imsi, imei, mcc, mnc = sim()
+        if netns_exists():
+            if output("ip", "netns", "pids", NETNS).split():
+                raise Problem("another VoWiFi test is running")
+            subprocess.call(["ip", "netns", "del", NETNS])
+        hosts = epdgs(mcc, mnc)
+        if not hosts:
+            raise Problem("cannot find the operator's ePDG (no Internet?)")
+        inner = None
+        for host in hosts[:2]:
+            inner = self.open_tunnel(host, imsi, imei, mcc, mnc)
+            if inner or self.stop_wanted.is_set():
+                break
+        if self.stop_wanted.is_set():
+            return
+        if not inner:
+            raise Problem("the ePDG did not open a tunnel")
+        env = dict(os.environ, FELIX_IMSI=imsi, FELIX_IMEI=imei, FELIX_CTL=str(self.far.fileno()),
+                   FELIX_AUDIO_CHOICE=CHOICE, FELIX_CC=COUNTRY.get(mcc, ""), PYTHONUNBUFFERED="1",
+                   FELIX_DOMAIN="ims.mnc%s.mcc%s.3gppnetwork.org" % (mnc.zfill(3), mcc), **inner)
+        with self.lock:
+            if self.stop_wanted.is_set():
+                return
+            self.worker = self.child(["ip", "netns", "exec", NETNS, sys.executable, WORKER], env, False,
+                                     pass_fds=[self.far.fileno()], stdin=subprocess.DEVNULL)
+
+    def watch(self):
+        """Until the worker ends; it gets time to say goodbye."""
+        limit = None
+        while self.worker.poll() is None:
+            if self.tunnel.poll() is not None and not self.gone.is_set():
+                log("the tunnel has ended")
+                self.network_gone()
+            if self.stop_wanted.is_set():
+                limit = limit or time.monotonic() + (8 if self.gone.is_set() else 45)
+                if time.monotonic() > limit:
+                    log("the worker did not end by itself")
+                    os.killpg(self.worker.pid, signal.SIGKILL)
+                    self.worker.wait()
+            time.sleep(0.2)
+        try:
+            os.killpg(self.worker.pid, signal.SIGKILL)       # its sound programs, after a crash
+        except OSError:
+            pass
+        if self.worker.returncode not in (0, 1, 3):
+            log("the worker ended with %d" % self.worker.returncode)
+            subprocess.call([sys.executable, WORKER, "restore"])
+
+    def run(self):
+        try:
+            with power.WakeLock(timeout=90):
+                self.bring_up()
+            if self.worker:
+                self.watch()
+        except Problem as e:
+            log("not started: %s" % e)
+        except Exception as e:                 # never leave a tunnel behind
+            log("error: %s: %s" % (type(e).__name__, e))
+        finally:
+            with self.lock:
+                self.worker, had = None, self.worker
+            if had and had.poll() is None:
+                os.killpg(had.pid, signal.SIGKILL)
+            self.close_tunnel()
+            direct()
+            if netns_exists():
+                subprocess.call(["ip", "netns", "del", NETNS])
+            for f in (ENV_FILE, CHOICE, RUN + "/felix-sa.json"):
+                if os.path.exists(f):
+                    os.unlink(f)
+            log("cleaned up")
+            self.far.close()
+
+
+def show_state(text):
+    try:
+        with open(STATE + ".new", "w") as f:
+            f.write(text + "\n")
+        os.chmod(STATE + ".new", 0o644)
+        os.rename(STATE + ".new", STATE)
+    except OSError:
+        pass                                   # no such directory: nobody looks
+
+
+def set_ready(on):
+    """Tells the extension whether leaving LTE makes sense."""
+    try:
+        if on and not os.path.exists(READY):
+            with open(READY, "w"):
+                pass
+            os.chmod(READY, 0o644)
+            log("the operator can be reached over Wi-Fi")
+        elif not on and os.path.exists(READY):
+            os.unlink(READY)
+            log("no way to the operator over Wi-Fi")
+    except OSError as e:
+        log("ready file: %s" % e)
+
+
+def wifi_works():
+    """None: no Wi-Fi at all, wait for a change. False: not yet, ask again."""
+    if not re.search(r"^default .*\bdev wlan", output("ip", "-4", "route", "show", "table", "main"), re.M):
+        return None
+    try:
+        hosts = epdgs(*sim()[2:], timeout=6)
+    except Problem:
+        return False
+    if not hosts:
+        return False                           # no DNS yet, or no Internet behind it
+    direct(hosts[0])
+    try:
+        return bool(route(hosts[0]))
+    finally:
+        direct()
+
+
+class Service:
+    def __init__(self):
+        self.client = self.session = self.owner = None
+        self.again = self.ending = False
+        self.registered = None                 # last thing told to the client
+        self.pending, self.calls, self.stops = {}, set(), []
+        if os.path.exists(SOCKET):
+            os.unlink(SOCKET)
+        self.listener = socket.socket(socket.AF_UNIX)
+        self.listener.bind(SOCKET)
+        os.chmod(SOCKET, 0o666)                # who may use it is checked on connection
+        self.listener.listen(2)
+        self.allowed = {0, os.getuid()}
+        try:
+            self.allowed.add(pwd.getpwnam("radio").pw_uid)
+        except KeyError:
+            pass
+        # address (0x10) and route (0x40) changes, IPv4
+        self.net = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW | socket.SOCK_NONBLOCK, 0)
+        self.net.bind((0, 0x10 | 0x40))
+        self.check = self.bad_since = None
+        self.probe, self.pause = 0.0, 2        # when to look for Wi-Fi again
+        self.wake, w = socket.socketpair()
+        w.setblocking(False)
+        signal.set_wakeup_fd(w.fileno())
+        self.keep = w
+        for s in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(s, lambda *a: None)
+
+    # client
+    def send(self, *a, **k):
+        if self.client:
+            try:
+                self.client.sendall(proto.pack(*a, **k))
+            except OSError:
+                self.drop()
+
+    def tell_registered(self, on):
+        if self.registered is not on:
+            self.registered = on
+            self.send(proto.INDICATION, proto.REGISTRATION, proto.registration(on))
+
+    def accept(self):
+        while self.client and select.select([self.client], [], [], 0)[0]:
+            self.from_client()                 # it may have left just now
+        c, _ = self.listener.accept()
+        uid = struct.unpack("3i", c.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+        if self.client or uid not in self.allowed:
+            log("connection refused (%s)" % ("one client only" if self.client else "user %d" % uid))
+            c.close()
+            return
+        c.settimeout(5)                        # a client that does not read is dropped
+        self.client, self.reader, self.registered = c, proto.Reader(), None
+        log("client connected")
+
+    def drop(self):
+        if self.client:
+            log("client gone")
+            self.client.close()
+        self.client, self.again = None, False
+        self.pending.clear()
+        self.stops.clear()
+        if self.session:
+            self.session.stop()
+
+    def from_client(self):
+        try:
+            data = self.client.recv(65536)
+            frames = self.reader.feed(data) if data else None
+        except (OSError, ValueError) as e:
+            log("client: %s" % e)
+            frames = None
+        if frames is None:
+            self.drop()
+            return
+        for kind, serial, msg, _, p in frames:
+            if kind != proto.REQUEST:
+                continue
+            s = self.session
+            if msg == proto.START:
+                self.send(proto.RESPONSE, msg, serial=serial)
+                if not s:
+                    self.start()
+                elif s.stop_wanted.is_set():
+                    self.again = True
+                elif self.registered:
+                    self.registered = None
+                    self.tell_registered(True)
+            elif msg == proto.STOP:
+                self.again = False
+                if s:
+                    self.stops.append(serial)  # answered when all is cleaned up
+                    s.stop()
+                else:
+                    self.send(proto.RESPONSE, msg, serial=serial)
+                    self.registered = None
+                    self.tell_registered(False)
+            elif s and s.worker and msg != proto.NETWORK_GONE and serial:
+                self.pending[serial] = msg
+                try:
+                    s.ctl.sendall(proto.pack(kind, msg, p, serial))
+                except OSError:
+                    pass                       # answered when the session ends
+            else:
+                self.send(proto.RESPONSE, msg, serial=serial, error=1)
+
+    # session
+    def start(self):
+        self.again, self.registered = False, None
+        self.session, self.sreader, self.owner = Session(), proto.Reader(), self.client
+        self.bad_since = None
+        show_state("connecting")
+        self.session.start()
+
+    def from_session(self):
+        try:
+            data = self.session.ctl.recv(65536)
+        except OSError:
+            data = b""
+        if data:
+            for kind, serial, msg, error, p in self.sreader.feed(data):
+                if kind == proto.RESPONSE:
+                    if self.pending.pop(serial, None):
+                        self.send(kind, msg, p, serial, error)
+                elif self.again or self.owner is not self.client:
+                    pass                       # about an earlier session
+                elif msg == proto.REGISTRATION:
+                    self.registered = p[0] == 2
+                    show_state("registered" if self.registered else "off")
+                    self.send(kind, msg, p)
+                else:
+                    if msg == proto.RING:
+                        self.calls.add(p[2])
+                    elif msg == proto.STATUS:
+                        (self.calls.discard if p[3] == proto.RELEASED else self.calls.add)(p[2])
+                    self.send(kind, msg, p)
+            return
+        self.session.join()                    # everything is cleaned up
+        self.session.ctl.close()
+        self.session = None
+        self.probe, self.pause = time.monotonic() + 0.5, 2
+        show_state("off")
+        for serial, msg in self.pending.items():
+            self.send(proto.RESPONSE, msg, serial=serial, error=1)
+        self.pending.clear()
+        for c in sorted(self.calls):           # only after a crash
+            self.send(proto.INDICATION, proto.STATUS, proto.status(c, proto.RELEASED, 38))
+        self.calls.clear()
+        if not self.again and not self.ending and (self.stops or self.owner is self.client):
+            self.tell_registered(False)
+        for serial in self.stops:
+            self.send(proto.RESPONSE, proto.STOP, serial=serial)
+        self.stops.clear()
+        if self.again and self.client and not self.ending:
+            self.start()
+
+    def network(self):
+        """The tunnel is bound to one address on one interface."""
+        s = self.session
+        if not s or not s.path or s.stop_wanted.is_set():
+            return
+        now = time.monotonic()
+        if route(s.epdg) == s.path:
+            self.bad_since = None
+            return
+        self.bad_since = self.bad_since or now
+        if now - self.bad_since >= SETTLE:
+            log("Wi-Fi is gone or has another address")
+            set_ready(False)
+            s.network_gone()
+        else:
+            self.check = now + 1
+
+    def look(self):
+        """Without a session: is there a Wi-Fi that leads to the operator?"""
+        works = wifi_works()
+        set_ready(bool(works))
+        if works is False:
+            self.probe, self.pause = time.monotonic() + self.pause, min(self.pause * 2, 300)
+        else:
+            self.probe = time.monotonic() + POLL       # or the next change of the network
+
+    def run(self):
+        log("ready")
+        show_state("off")
+        set_ready(False)
+        unused = time.monotonic()
+        while not (self.ending and not self.session):
+            now = time.monotonic()
+            fds = [self.net, self.wake] + ([] if self.ending else [self.listener])
+            fds += [x for x in (self.client, self.session and self.session.ctl) if x]
+            wait = POLL if self.session else None
+            if self.session and self.check is not None:
+                wait = max(0, min(POLL, self.check - now))
+            idle = not self.client and not self.session and not self.ending \
+                and bool(FLAG) and not os.path.exists(FLAG)     # switched off
+            if not idle:
+                unused = now
+            elif now - unused >= IDLE:
+                log("switched off, nothing to do")
+                break
+            if not self.session and self.probe is not None and not self.ending:
+                if idle:                       # no need to know; the switch may come
+                    self.probe = max(self.probe, now + min(1, IDLE))
+                wait = max(0, self.probe - now)
+            ready = select.select(fds, [], [], wait)[0]
+            if not self.session and not self.ending and self.probe is not None and time.monotonic() >= self.probe:
+                if not idle or os.path.exists(FLAG):
+                    self.look()
+            if self.net in ready:
+                try:
+                    while self.net.recv(65536):
+                        pass
+                except OSError:                # empty, or too many changes at once
+                    pass
+                if self.check is None:
+                    self.check = time.monotonic() + 0.5
+                if not self.session:
+                    soon, self.pause = time.monotonic() + 1, 2
+                    self.probe = min(self.probe or soon, soon)
+            if self.session and (not ready or self.check is not None and time.monotonic() >= self.check):
+                self.check = None
+                self.network()
+            if self.wake in ready:
+                self.wake.recv(100)
+                self.ending = True
+                if self.session:
+                    self.session.stop()
+            if self.session and self.session.ctl in ready:
+                self.from_session()
+            if self.client and self.client in ready:
+                self.from_client()
+            if self.listener in ready:
+                self.accept()
+        set_ready(False)
+        os.unlink(SOCKET)
+        log("end")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    Service().run()

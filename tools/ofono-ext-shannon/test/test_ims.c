@@ -132,4 +132,47 @@ static void t_sms(void){ All a=start(); guint8 m[247]={1,0x22,7,0x91,0x53,0x91,0
   ackok=-1; fake_indicate(3016,m,247); sent(0);
   m[10]=6; m[11]=0x42; fake_indicate(3017,m,247); g_assert(nrep==1&&repref==0x42); sent(1,123); binder_ext_sms_ack_incoming(a.s,TRUE); sent(0);
   g_assert(!binder_ext_sms_send(a.s,NULL,m,5,0,0,NULL,NULL,NULL)); finish(&a); }
-int main(int c,char**v){ g_test_init(&c,&v,NULL); g_test_add_func("/ims/ok",t_ok); g_test_add_func("/ims/fail",t_fail); g_test_add_func("/ims/cancel",t_cancel); g_test_add_func("/ims/flag",t_flag); g_test_add_func("/ims/switch",t_switch); g_test_add_func("/ims/messages",t_dump); g_test_add_func("/call",t_call); g_test_add_func("/sms",t_sms); g_test_add_func("/dial",t_dial); g_test_add_func("/keep",t_keep); return g_test_run(); }
+/* Wi-Fi. 0.5 s after the switch, 2 s for the modem to stop */
+static char wdir[]="/tmp/ext-wifi-XXXXXX"; static char *wfile, *wsock;
+static void got(int n,...){ va_list v; int i; va_start(v,n); g_assert_cmpint(svc.got->len,==,n); for(i=0;i<n;i++) g_assert_cmpint(g_array_index(svc.got,int,i),==,va_arg(v,int)); va_end(v); g_array_set_size(svc.got,0); }
+static void wifi(int on){ if(on) g_file_set_contents(wfile,"",0,NULL); else g_unlink(wfile); }
+static void wprep(void){ if(!wfile){ g_assert(g_mkdtemp(wdir)); wfile=g_strconcat(wdir,"/vowifi",NULL); wsock=g_strconcat(wdir,"/sock",NULL); } g_unlink(wfile); fake_radio_reset(); service_start(wsock); fake_pdn_offs=0; }
+static All wstart(const char*flag){ static All a; ShannonImsConfig c={"/ril_0",0,flag,1}; wprep(); c.wifi_file=wfile; c.wifi_socket=wsock; c.wifi_retry_ms=3000; a.i=shannon_ims_new(&c); reset(); a.c=shannon_call_new(a.i); a.s=shannon_sms_new(a.i); shannon_ims_set_listener(a.i,ind,&a); binder_ext_ims_add_state_handler(a.i,changed,NULL);
+  binder_ext_call_add_calls_changed_handler(a.c,cchanged,NULL); binder_ext_call_add_disconnect_handler(a.c,cdisc,NULL); ncomplete=ndestroy=nchanged=ndisc=0; return a; }
+static void wst(int id,int state,int cause){ guint8 b[16]={1,0}; b[2]=id; b[3]=state; b[7]=cause; service_indicate(3011,b,16); run(20); }
+static void wring(int id,const char*num){ guint8 b[80]={1,0}; b[2]=id; b[3]=strlen(num); memcpy(b+5,num,b[3]); service_indicate(3010,b,5+b[3]); run(20); }
+#define ALL_ON 138,45,137,104,104,105,48
+static void t_wifi_switch(void){ All a=wstart(NULL); guint8 off[14]={1,3};
+  reg(a.i,ON); run(150); STATE(a.i,REGISTERED); sent(7,ALL_ON); reset();
+  /* on: the modem first, then the service */ wifi(1); run(700); STATE(a.i,REGISTERING); sent(3,48,138,45); got(0); g_assert_cmpint(fake_pdn_offs,==,0); fake_indicate(3012,off,14); run(2100); STATE(a.i,REGISTERED); got(1,137); g_assert_cmpint(svc.last_len,==,2); g_assert_cmpint(fake_pdn_offs,==,1); sent(0); g_assert_cmpint(changes,==,2); run(1000); g_assert_cmpint(fake.clients,==,0);
+  /* a call both ways, split into bytes */ svc.split=TRUE; g_assert(!DIAL("112")); g_assert(DIAL("910000038")); run(20); got(1,100); wst(0,2,0); g_assert(ncomplete==1&&nresult==0); wst(0,3,0); wst(0,0,0); g_assert_cmpint(call(&a,0)->state,==,BINDER_EXT_CALL_STATE_ACTIVE); g_assert(binder_ext_call_send_dtmf(a.c,"5",ccomplete,cdestroy,NULL)); run(20); got(1,107);
+  /* switched off during the call: after it */ wifi(0); run(5700); STATE(a.i,REGISTERED); got(0); g_assert(call(&a,0)); g_assert(binder_ext_call_hangup(a.c,5,0,0,ccomplete,cdestroy,NULL)); run(20); got(1,102); wst(0,6,16); g_assert(!call(&a,0)); run(5600); got(1,138); run(500); STATE(a.i,REGISTERED); sent(7,ALL_ON); g_assert(svc.closed==1&&svc.clients==1);
+  /* incoming on LTE delays the way to Wi-Fi */ ring(0,"1"); wifi(1); run(700); STATE(a.i,REGISTERED); sent(0); st(0,6,16); run(7600); STATE(a.i,REGISTERED); got(1,137); g_array_set_size(fake.sent,0);
+  wring(1,"+351910000000"); g_assert_cmpstr(call(&a,0)->number,==,"+351910000000"); g_assert(binder_ext_call_answer(a.c,0,ccomplete,cdestroy,NULL)); run(20); got(1,101); wst(1,0,0); wst(1,6,16);
+  /* on 2G or without a cell calls still go over Wi-Fi */ fake_radio(TRUE,0); run(50); g_assert(DIAL("910000038")); run(20); got(1,100); wst(2,2,0); wst(2,6,17); STATE(a.i,REGISTERED); fake_radio(TRUE,-1); fake_context(); run(2200); STATE(a.i,REGISTERED); got(0); sent(0); fake_radio(TRUE,7); run(5200); got(0); sent(0);
+  finish(&a); run(50); got(1,138); g_assert(svc.closed==2); wifi(0); service_stop(); }
+static void t_wifi_fail(void){ All a=wstart(NULL); reg(a.i,ON); run(150); reset();
+  /* refused: back to LTE, again after 3 s */ svc.reg=0; wifi(1); run(2700); STATE(a.i,NOT_REGISTERED); got(2,137,138); run(800); STATE(a.i,REGISTERED); sent(3+7,48,138,45,ALL_ON); svc.reg=1; run(4800); STATE(a.i,REGISTERED); got(1,137); sent(3,48,138,45);
+  /* Wi-Fi gone during a call */ wring(0,"1"); wst(0,0,0); ndisc=0; service_registered(FALSE); run(20); STATE(a.i,NOT_REGISTERED); g_assert(!call(&a,0)&&ndisc==1); got(1,138); run(900); STATE(a.i,REGISTERED); sent(7,ALL_ON);
+  /* back after 6 s; then the service crashes */ run(7800); STATE(a.i,REGISTERED); got(1,137); service_stop(); run(20); STATE(a.i,NOT_REGISTERED); run(900); STATE(a.i,REGISTERED); g_assert_cmpint(fake.clients,==,1);
+  /* the switch again: at once; no service, so LTE again */ wifi(0); run(600); STATE(a.i,REGISTERED); wifi(1); run(3700); STATE(a.i,REGISTERED); g_assert_cmpint(fake.clients,==,1); wifi(0); run(3600); STATE(a.i,REGISTERED); g_array_set_size(fake.sent,0); run(3000); sent(0); finish(&a); }
+static void t_wifi_novolte(void){ /* VoLTE off, as in the image */ All a=wstart("/nonexistent/flag"); g_assert(!reg(a.i,ON)); wifi(1); run(700); STATE(a.i,REGISTERED); got(1,137); sent(0);
+  /* the VoLTE switch doesn't disturb it */ g_assert(reg(a.i,ON)); run(20); g_assert(completes==1&&result==0); g_assert(reg(a.i,OFF)); run(20); fake_switch(FALSE); STATE(a.i,REGISTERED); got(0);
+  /* lost: nothing on LTE, back after 3 s */ service_registered(FALSE); run(600); got(1,138); STATE(a.i,NOT_REGISTERED); sent(0); run(2700); STATE(a.i,REGISTERED); got(1,137);
+  /* flight mode */ fake_radio(FALSE,-1); STATE(a.i,NOT_REGISTERED); run(100); got(1,138); fake_radio(TRUE,-1); run(7000); STATE(a.i,REGISTERED); got(1,137);
+  /* off stays off. A service that never answers doesn't block it */ svc.stop_ms=-1; wifi(0); run(600); STATE(a.i,NOT_REGISTERED); got(1,138); wifi(1); run(700); STATE(a.i,REGISTERING); g_assert(!DIAL("910000038")); run(20500); STATE(a.i,REGISTERED); sent(0); got(1,137);
+  svc.stop_ms=50; wifi(0); run(3000); STATE(a.i,NOT_REGISTERED); got(1,138); sent(0); finish(&a); service_stop(); }
+static void t_wifi_boot(void){ BinderExtIms*i; ShannonImsConfig c={"/ril_0",0,"/nonexistent/flag",1}; wprep(); wifi(1); c.wifi_file=wfile; c.wifi_socket=wsock; c.wifi_retry_ms=3000;
+  i=shannon_ims_new(&c); reset(); g_assert(reg(i,ON)); run(100); STATE(i,REGISTERED); g_assert(completes==1&&result==0); got(1,137); run(5100); got(0); binder_ext_ims_unref(i); run(50); got(1,138);
+  /* ofono doesn't ask */ i=shannon_ims_new(&c); reset(); run(5200); STATE(i,REGISTERED); got(1,137); binder_ext_ims_unref(i); run(50); got(1,138);
+  c.flag_file=NULL; c.wifi_file="/nonexistent/dir/x"; i=shannon_ims_new(&c); reset(); reg(i,ON); run(150); STATE(i,REGISTERED); binder_ext_ims_unref(i);
+  wifi(0); service_stop(); }
+/* With the file of the service: LTE is left alone without Wi-Fi */
+static void t_wifi_ready(void){ BinderExtIms*i; char*rf; ShannonImsConfig c={"/ril_0",0,NULL,1}; wprep(); rf=g_strconcat(wfile,"-ready",NULL); g_unlink(rf); c.wifi_file=wfile; c.wifi_socket=wsock; c.wifi_ready=rf; c.wifi_retry_ms=3000; i=shannon_ims_new(&c); reset(); reg(i,ON); run(150); STATE(i,REGISTERED); g_array_set_size(fake.sent,0);
+  wifi(1); run(4000); STATE(i,REGISTERED); sent(0); got(0);
+  g_file_set_contents(rf,"",0,NULL); run(2800); STATE(i,REGISTERED); got(1,137); sent(3,48,138,45);
+  /* lost; back to LTE, which then stays */ g_unlink(rf); run(20); STATE(i,REGISTERED); service_registered(FALSE); run(900); STATE(i,REGISTERED); got(1,138); sent(7,ALL_ON); run(7000); STATE(i,REGISTERED); sent(0); got(0);
+  /* back at once, not after the pause */ g_file_set_contents(rf,"",0,NULL); run(2800); got(1,137); g_array_set_size(fake.sent,0); g_unlink(rf); service_registered(FALSE); run(900); g_file_set_contents(rf,"",0,NULL); run(2800); STATE(i,REGISTERED); got(2,138,137);
+  /* it is there but doesn't work: the pauses count */ svc.reg=0; service_registered(FALSE); run(900); got(1,138); STATE(i,REGISTERED); run(1200); got(0);
+  binder_ext_ims_unref(i); wifi(0); g_unlink(rf); g_free(rf); service_stop(); }
+int main(int c,char**v){ g_test_init(&c,&v,NULL); g_test_add_func("/ims/ok",t_ok); g_test_add_func("/ims/fail",t_fail); g_test_add_func("/ims/cancel",t_cancel); g_test_add_func("/ims/flag",t_flag); g_test_add_func("/ims/switch",t_switch); g_test_add_func("/ims/messages",t_dump); g_test_add_func("/call",t_call); g_test_add_func("/sms",t_sms); g_test_add_func("/dial",t_dial); g_test_add_func("/keep",t_keep); g_test_add_func("/wifi/switch",t_wifi_switch); g_test_add_func("/wifi/fail",t_wifi_fail); g_test_add_func("/wifi/novolte",t_wifi_novolte); g_test_add_func("/wifi/boot",t_wifi_boot); g_test_add_func("/wifi/ready",t_wifi_ready); return g_test_run(); }

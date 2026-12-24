@@ -1,0 +1,9 @@
+[Unit]
+Description=Felix: Wi-Fi calling switch of System Settings > Cellular
+
+[Path]
+PathModified=/home/phablet/.config/felix/vowifi-settings.conf
+Unit=felix-vowifi-settings.service
+
+[Install]
+WantedBy=multi-user.target

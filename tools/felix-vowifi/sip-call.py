@@ -585,4 +585,5 @@ def talk(reg):
             call.voice.summary()
 
 
-imsreg.run(talk)
+if __name__ == "__main__":
+    imsreg.run(talk)

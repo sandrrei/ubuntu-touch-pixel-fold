@@ -157,7 +157,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 ### Phase 5 — Daily driver & release
 - [x] Cellular: calls, SMS, mobile data (LTE)
 - [ ] VoLTE (in progress: test calls work both ways with voice, from a script; oFono integration not yet, see [docs/15](docs/15-volte-shannon-ims.md))
-- [ ] Wi-Fi calling (in progress: real calls work both ways with voice, from a test tool, with one operator; not in the Phone app yet, see [docs/18](docs/18-vowifi.md))
+- [ ] Wi-Fi calling (works with the Phone app, experimental, with one operator; not measured over long use, see [docs/18](docs/18-vowifi.md))
 - [x] eSIM: download and enable profiles with the USim app (the eSIM is mapped to slot 2 at boot, [felix-simslots](tools/simslots/))
 - [x] Cameras (rear and front, on both panels)
 - [x] Deep sleep in standby (battery about 1.7 %/h idle, no SIM)
@@ -185,7 +185,7 @@ Back up your apps and settings so you can return to this exact state: [docs/12-b
 | Audio | ✅ (speaker, microphone, volume keys, in-call earpiece, headset jack) |
 | Calls / SMS | ✅ (calls in and out, earpiece and microphone; SMS received) |
 | VoLTE | 🟡 (in progress: the modem registers to IMS and test calls work in both directions with voice, driven by a script; oFono does not handle IMS calls yet, so normal calls still fall back to 2G — [docs/15](docs/15-volte-shannon-ims.md)) |
-| Wi-Fi calling (VoWiFi) | 🟡 (in progress: calls made and answered over Wi-Fi with voice in both directions, from a test tool, with MEO in Portugal; not in the Phone app yet — [docs/18](docs/18-vowifi.md)) |
+| Wi-Fi calling (VoWiFi) | 🟡 (experimental, off by default: calls with the Phone app over Wi-Fi, switch in the settings, back to 4G by itself when Wi-Fi is lost; tested with MEO in Portugal only — [docs/18](docs/18-vowifi.md)) |
 | Mobile data | ✅ (LTE) |
 | eSIM | ✅ (profiles download, install and enable with the USim app; the eSIM registers as SIM 2 next to the SIM tray and receives SMS) |
 | Cameras | ✅ (rear and front on both panels: preview, photos upright in every position) |
@@ -504,6 +504,10 @@ The modem now registers to the carrier's IMS network from Ubuntu Touch, and test
 ### 2026-12-22 — First calls over Wi-Fi 🟡
 
 The phone now registers with the carrier's Wi-Fi calling service and makes and answers real calls over Wi-Fi, with voice in both directions through its own microphone and earpiece. Everything runs in software on Ubuntu Touch; the modem is only used to reach the SIM. It is a test tool for one operator so far, not connected to the Phone app. Notes: [docs/18](docs/18-vowifi.md). Code: [tools/felix-vowifi](tools/felix-vowifi).
+
+### 2026-12-24 — Wi-Fi calling with the Phone app 🟡
+
+Calls over Wi-Fi now ring, are answered and are made in the normal Phone app, with a switch in System Settings > Cellular. When Wi-Fi is lost the phone goes back to 4G calls by itself, and returns when Wi-Fi is there again. Experimental, off by default, tested with one operator for one day; emergency numbers always take the mobile network. It will be in the next image. Notes: [docs/18](docs/18-vowifi.md).
 
 ### Lomiri restarting on a panel switch (in progress)
 

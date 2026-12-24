@@ -1,0 +1,5 @@
+#!/bin/sh
+# telepathy-ofono with felix-tp-wifi.so (calls over Wi-Fi without a mobile
+# network). Keeps what the session already preloads (libtls-padding.so).
+export LD_PRELOAD="/usr/lib/aarch64-linux-gnu/felix-tp-wifi.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec /usr/lib/telepathy/telepathy-ofono "$@"
