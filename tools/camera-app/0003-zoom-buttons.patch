@@ -1,0 +1,70 @@
+--- a/ViewFinderOverlay.qml
++++ b/ViewFinderOverlay.qml
+@@ -1250,8 +1250,8 @@
+             id: zoomControl
+ 
+             anchors {
+-                bottom: shootButton.top
+-                bottomMargin: units.gu(2)
++                bottom: zoomButtons.top
++                bottomMargin: units.gu(1)
+                 left: parent.left
+                 right: parent.right
+                 leftMargin: recordModeButton.x
+@@ -1262,6 +1262,56 @@
+             Binding { target: camera; property: "currentZoom"; value: zoomControl.value }
+         }
+ 
++        // felix: zoom that can be seen. The camera takes a step (0 to
++        // maximumZoom), not a factor; the steps are even, and the last one is
++        // 20x on the rear camera and 10x on the front one (dumpsys media.camera).
++        Row {
++            id: zoomButtons
++
++            readonly property bool front: camera.position === Camera.FrontFace
++            readonly property real maximumFactor: front ? 10 : 20
++            readonly property var presets: front ? [1, 2] : [1, 2, 5]
++            readonly property real factor: camera.maximumZoom > 0
++                ? 1 + zoomControl.value * (maximumFactor - 1) / camera.maximumZoom : 1
++
++            function stepFor(wanted) {
++                return Math.min(camera.maximumZoom,
++                                Math.round((wanted - 1) * camera.maximumZoom / (maximumFactor - 1)));
++            }
++
++            function text(value) {
++                return (value < 9.95 ? Number(value.toFixed(1)) : Math.round(value)) + "\u00d7";
++            }
++
++            anchors {
++                bottom: shootButton.top
++                bottomMargin: units.gu(2)
++                horizontalCenter: parent.horizontalCenter
++            }
++            spacing: units.gu(1.5)
++            visible: camera.maximumZoom > 1
++
++            Repeater {
++                model: zoomButtons.presets
++
++                CircleButton {
++                    // The step of a preset is a little below or above it.
++                    readonly property bool current: zoomControl.value >= zoomButtons.stepFor(modelData)
++                        && (index === zoomButtons.presets.length - 1
++                            || zoomControl.value < zoomButtons.stepFor(zoomButtons.presets[index + 1]))
++
++                    objectName: "zoomButton" + modelData
++                    automaticOrientation: false
++                    customRotation: main.staticRotationAngle
++                    on: current
++                    label: zoomButtons.text(current ? zoomButtons.factor : modelData)
++                    enabled: !camera.switchInProgress && !camera.photoCaptureInProgress
++                             && !camera.timedCaptureInProgress
++                    onClicked: zoomControl.value = zoomButtons.stepFor(modelData)
++                }
++            }
++        }
++
+         StopWatch {
+             id: stopWatch
+ 

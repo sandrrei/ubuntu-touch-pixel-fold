@@ -384,15 +384,35 @@ set the new values:
 [tools/camera-app/0001-reselect-camera-on-fold.patch](../tools/camera-app/0001-reselect-camera-on-fold.patch),
 installed as `qml/Viewfinder/ViewFinderView.qml` in the overlay.
 
-With the phone open, the rear camera's 16:9 picture fills about half of the almost
-square inner panel: the app fits the whole picture instead of cropping it.
+### Preview that fills the panel (2026-12-24)
+
+The app fitted the whole picture and left bars: with the phone open only half of the
+inner panel was used, because the rear sensors are turned 90 degrees against it. It now
+fills both panels
+([tools/camera-app/0002-fill-the-panel.patch](../tools/camera-app/0002-fill-the-panel.patch)).
+The edges of the picture are then outside the screen, but the saved photo still has
+them. By calculation the visible part is 69 % (4:3) or 92 % (16:9) on the cover and
+62 % or 47 % on the inner panel, so 4:3 is the better choice for both.
+
+### Zoom buttons (2026-12-24)
+
+The app could only zoom with two fingers, and nothing on the screen said so. It now has
+buttons above the shutter: 1x, 2x and 5x on the rear camera, 1x and 2x on the front one
+([tools/camera-app/0003-zoom-buttons.patch](../tools/camera-app/0003-zoom-buttons.patch),
+`qml/Viewfinder/ViewFinderOverlay.qml` in the overlay). The app sets a step from 0 to 99,
+which is 1x to 20x on the rear camera and 1x to 10x on the front one; these two limits
+are fixed in the patch, so it is for this phone only.
+
+The camera HAL chooses the lens. In the first test, in the evening, 5x used camera `7`,
+a crop of the main sensor, and not the telephoto lens (camera `4`); not yet tested in
+daylight. The line `new lead` in `logcat` shows the camera in use. The ultra-wide lens
+(from 0.66x) cannot be reached: the camera interface used by the app starts at 1x.
 
 Known issue: with qtmir patch 0005 (new screens start in the sensor orientation),
 the Camera app got a window in the wrong orientation on the inner panel and the
 viewfinder was rotated by 90 degrees. Until 0005 is fixed, the phone runs qtmir
 without it.
 
-The rear camera's preview on the open phone fills only part of the inner panel. This is expected: the rear sensors sit in the outer half, so held open their image is portrait 9:16 ("fit" in the viewfinder).
 
 Also seen in the camera HAL log, not fixed: no gyroscope or ambient light sensor for the HAL (`Als sensor not initialized`), so capture in low light is slower.
 

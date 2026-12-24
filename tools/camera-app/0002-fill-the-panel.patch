@@ -1,0 +1,40 @@
+--- a/ViewFinderView.qml	2026-12-24 20:27:45.232000000 +0000
++++ b/ViewFinderView.qml	2026-12-24 20:27:45.235000000 +0000
+@@ -226,6 +226,14 @@
+         anchors.fill: parent
+         visible: true //!viewFinderSwitcherBlurred.visible
+ 
++        // felix: fill the panel instead of leaving bars. The edges of the
++        // picture are then outside the screen; the photo still has them. On the
++        // open phone the rear sensors are turned 90 degrees against the panel,
++        // so only 62 % (4:3) or 47 % (16:9) of the picture fits: accept that.
++        readonly property real felixShown: width > 0 && height > 0 && viewFinderGeometry.cameraResolutionValid
++            ? (viewFinderGeometry.width * viewFinderGeometry.height) / (width * height) : 0
++        readonly property bool felixFill: felixShown >= 0.45
++
+         ShaderEffectSource {
+             id: viewFinderGrab
+             live: false
+@@ -309,9 +317,10 @@
+             id: viewFinder
+ 
+             x: 0
+-            y: -viewFinderGeometry.y
++            y: viewFinderSwitcher.felixFill ? 0 : -viewFinderGeometry.y
+             width: parent.width
+             height: parent.height
++            fillMode: viewFinderSwitcher.felixFill ? VideoOutput.PreserveAspectCrop : VideoOutput.PreserveAspectFit
+             source: camera
+             filters: cameraFilters
+             opacity: ((main.contentExportMode && viewFinderExportConfirmation.waitingForPictureCapture) ||
+@@ -357,8 +366,8 @@
+ 
+         Loader {
+             anchors.horizontalCenter: parent.horizontalCenter
+-            width: viewFinderGeometry.width
+-            height: viewFinderGeometry.height
++            width: viewFinderSwitcher.felixFill ? viewFinderSwitcher.width : viewFinderGeometry.width
++            height: viewFinderSwitcher.felixFill ? viewFinderSwitcher.height : viewFinderGeometry.height
+             visible: viewFinderOverlay.settings != undefined && viewFinderOverlay.settings.gridEnabled
+             source: "GridLines.qml"
+             asynchronous: true
