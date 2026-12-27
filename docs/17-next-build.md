@@ -36,6 +36,7 @@ Ready in the overlay, check them on a clean install:
 - [ ] `tools/lomiri-indicator-network`: Wi-Fi networks listed once, not twice (2026-12-27; in the overlay, tested on the test phone with the hotspot and a restart)
 - [ ] `felix-data-watchdog`: also repairs a name service that does not answer (2026-12-27; in the overlay, not proven on a real fault yet)
 - [ ] `tools/lomiri-windowmanager`: "Restart" from the menu works at the first try with applications open (2026-12-27; in the overlay, one restart tested on the test phone)
+- [ ] adb asks before it trusts a new computer (`adbd.service.d/felix-secure.conf`, 2026-12-27; the question appears on the test phone). Say in `CHANGES.md` that older images do not ask
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:
