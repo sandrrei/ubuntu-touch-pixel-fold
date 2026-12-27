@@ -1,0 +1,53 @@
+WindowManager: do not crash in closeAllWindows()
+
+"Restart" and "Power off" close all windows first and ask for the restart when the last one
+is gone. closeAllWindows() went over the window model while closing. A window without a
+surface (its application was stopped to save memory) is removed from the model and deleted
+inside close(), so the loop went on with a deleted window: Lomiri crashed and started again,
+and the phone restarted only at the second try.
+
+Backtrace: Window::close() -> closeRequested() on a deleted QObject <-
+TopLevelWindowModel::closeAllWindows() <- Dialogs.qml.
+
+diff --git a/plugins/WindowManager/TopLevelWindowModel.cpp b/plugins/WindowManager/TopLevelWindowModel.cpp
+index ff51028..337b243 100644
+--- a/plugins/WindowManager/TopLevelWindowModel.cpp
++++ b/plugins/WindowManager/TopLevelWindowModel.cpp
+@@ -27,6 +27,7 @@
+ 
+ // Qt
+ #include <QDebug>
++#include <QPointer>
+ 
+ // local
+ #include "Window.h"
+@@ -959,14 +960,24 @@ void TopLevelWindowModel::clear()
+ void TopLevelWindowModel::closeAllWindows()
+ {
+     m_closingAllApps = true;
+-    for (auto win : m_windowModel) {
+-        win.window->close();
+-    }
+ 
+-    // This is done after the for loop in the unlikely event that
+-    // an app starts in between this
+     if (m_windowModel.isEmpty()) {
+         Q_EMIT closedAllWindows();
++        return;
++    }
++
++    // Closing a window without a surface can remove it from the model, and
++    // delete it, before close() returns. So do not iterate over the model
++    // itself. removeAt() emits closedAllWindows() after the last one.
++    QVector<QPointer<Window>> windows;
++    windows.reserve(m_windowModel.count());
++    for (const auto &entry : qAsConst(m_windowModel)) {
++        windows.append(entry.window);
++    }
++    for (const auto &window : qAsConst(windows)) {
++        if (window) {
++            window->close();
++        }
+     }
+ }
+ 
