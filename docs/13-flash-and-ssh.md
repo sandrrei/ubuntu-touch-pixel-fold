@@ -67,6 +67,26 @@ Notes:
 - The `lomiri-system-compositor` has a startup race; a boot can loop. Do a full
   power-cycle reboot and retry 2–3 times to catch a good boot.
 
+## adb does not show the phone (Linux computer)
+
+Developer mode must be on (System Settings > About > Developer mode). The phone then has the
+USB number `1209:0005` ("Generic pid.codes Test PID" in `lsusb`). This is a generic number, so
+some Linux systems do not give `adb` the permission to use it, and `adb devices` stays empty.
+Once, on the computer:
+
+```sh
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0005", MODE="0660", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/51-felix-adb.rules
+sudo udevadm control --reload
+```
+
+Plug the cable in again, unlock the phone, `adb kill-server; adb devices`, and accept the
+question on the phone. (Found by the first tester, 2026-12-27.)
+
+Without adb, files can be copied over Wi-Fi, or over the cable at `10.42.0.1`: run
+`python3 -m http.server 8000` in a folder on the phone, open `http://<address>:8000` on the
+computer, and stop it with Ctrl+C afterwards. Others on the same network can read that folder
+while it runs.
+
 ## SSH on a fresh install (no on-screen keyboard in the wizard)
 
 > **Tip — do it in one go:** inject the key in the **same recovery session right
