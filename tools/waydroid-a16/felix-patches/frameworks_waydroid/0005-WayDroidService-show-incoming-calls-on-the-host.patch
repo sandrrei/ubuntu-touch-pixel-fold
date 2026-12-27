@@ -1,0 +1,76 @@
+WayDroidService: show incoming calls on the host
+
+WhatsApp's incoming call is a foreground service notification and a group
+summary, so it was dropped twice: the phone rang with nothing on the screen,
+because Android's call page opens in the Waydroid window behind the application
+in front. Forward it as category "call.incoming", with the answer and decline
+buttons marked, and remove it when the call is answered. The host's side is
+notification_manager.py (google-felix overlay).
+
+Applies after 0004. Not built and not tested on a phone yet.
+
+--- a/services/java/id/waydro/server/WayDroidService.java
++++ b/services/java/id/waydro/server/WayDroidService.java
+@@ -492,14 +492,25 @@ public class WayDroidService extends SystemService {
+                 String packageName = sbn.getPackageName();
+                 Notification notification = sbn.getNotification();
+ 
+-                if (notification.isForegroundService()) {
++                /* An incoming call is posted by a foreground service, and
++                 * WhatsApp marks it as a group summary too: without this
++                 * exception it rang with nothing on the host's screen. The full
++                 * screen intent tells ringing from a call in progress, which
++                 * is updated all the time and must not be forwarded. */
++                boolean incomingCall = isIncomingCall(notification);
++                if (!incomingCall && Notification.CATEGORY_CALL.equals(notification.category)) {
++                    // same key, answered now: take the ringing call off the host
++                    onNotificationRemoved(sbn);
++                }
++
++                if (!incomingCall && notification.isForegroundService()) {
+                     return;
+                 }
+                 /* Group summaries ("2 new messages", or no text at all, e.g.
+                  * the Google app's weather group) are not shown on their own
+                  * by Android; forwarded, they gave extra and empty (black)
+                  * bubbles in the host every time an app updated its group. */
+-                if ((notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
++                if (!incomingCall && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+                     return;
+                 }
+ 
+@@ -552,6 +563,13 @@ public class WayDroidService extends SystemService {
+                         if (androidAction.actionIntent != null) {
+                             String label = androidAction.title.toString();
+                             String hostActionId = nextId();
++                            /* The host shows the answer button first and
++                             * brings the window to the front for it. Answering
++                             * opens the app's call screen, declining does not. */
++                            if (incomingCall) {
++                                hostActionId = (androidAction.actionIntent.isActivity()
++                                        ? "call-answer-" : "call-decline-") + hostActionId;
++                            }
+ 
+                             INotifications.Action hostAction = new INotifications.Action();
+                             hostAction.id = hostActionId;
+@@ -565,7 +583,8 @@ public class WayDroidService extends SystemService {
+ 
+                 INotifications.ImageData image = getImageData(notification);
+ 
+-                String category = ""; // TODO: try to map Android category to FDO category
++                // TODO: try to map the other Android categories to FDO categories
++                String category = incomingCall ? "call.incoming" : "";
+                 boolean suppressSound = true; // TODO: consider playing the sound on the desktop and silencing android instead
+                 int expireTimeout = INotifications.TIMEOUT_DEFAULT;
+                 boolean isResident = true;
+@@ -957,6 +976,10 @@ public class WayDroidService extends SystemService {
+         }
+     }
+ 
++    private static boolean isIncomingCall(Notification n) {
++        return Notification.CATEGORY_CALL.equals(n.category) && n.fullScreenIntent != null;
++    }
++
+     private static String extraText(Notification n, String key) {
+         CharSequence cs = n.extras.getCharSequence(key);
+         return cs == null ? "" : cs.toString();

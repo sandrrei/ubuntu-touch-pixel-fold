@@ -208,8 +208,10 @@ felix-waydroid-setup
 ```
 
 It downloads about 1.5 GB, checks it and sets Waydroid up. New, not yet tested on a
-clean install. Google Play is not included, because it may not be redistributed; what
-you can add yourself is in
+clean install. It also asks if you want the **Google apps** (Play Store, Play services;
+builds from 2026-12-27). They may not be redistributed with these images, so your phone
+downloads them from their own source, about 670 MB more. Later: `felix-waydroid-google`,
+and `felix-waydroid-google remove` takes them out. More in
 [docs/14](https://github.com/sandrrei/ubuntu-touch-pixel-fold/blob/main/docs/14-waydroid-public-image.md).
 
 ## Part 6: update the Waydroid images

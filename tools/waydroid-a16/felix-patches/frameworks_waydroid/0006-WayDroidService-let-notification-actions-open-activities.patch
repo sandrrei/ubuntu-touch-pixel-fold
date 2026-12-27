@@ -1,0 +1,42 @@
+WayDroidService: let notification actions open activities
+
+A notification's action pressed on the host was sent with the identity of the
+host's process and without permission for a background start, so Android 16
+refused every action that opens an activity ("Background activity launch
+blocked", BAL_BLOCK, realCallingUid=32011). WhatsApp's answer button did
+nothing: the call had to be answered again in the app.
+
+Applies after 0005. Not built and not tested on a phone yet.
+
+--- a/services/java/id/waydro/server/WayDroidService.java
++++ b/services/java/id/waydro/server/WayDroidService.java
+@@ -17,6 +17,7 @@
+ package id.waydro.server;
+ 
+ import android.app.ActivityTaskManager;
++import android.app.ActivityOptions;
+ import android.app.Notification;
+ import android.app.NotificationChannel;
+ import android.app.NotificationManager;
+@@ -636,10 +637,20 @@ public class WayDroidService extends SystemService {
+                 if (intent == null)
+                     return;
+ 
++                /* The user pressed this on the host, so it may open an activity.
++                 * Sent plainly it carries the identity of the host's process
++                 * (uid 32011) and Android blocks the activity as a background
++                 * start: WhatsApp's answer button did nothing. */
++                final long ident = Binder.clearCallingIdentity();
+                 try {
+-                    intent.send();
++                    intent.send(ActivityOptions.makeBasic()
++                            .setPendingIntentBackgroundActivityStartMode(
++                                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS)
++                            .toBundle());
+                 } catch (PendingIntent.CanceledException e) {
+                     Log.i(TAG, "Canceled notification action: " + e.getMessage());
++                } finally {
++                    Binder.restoreCallingIdentity(ident);
+                 }
+ 
+                 // TODO: Activate window through hwcomposer

@@ -1,0 +1,113 @@
+WayDroidService: keep a silent ringing call and forward calls in progress
+
+With the display off WhatsApp replaces its ringing notification at once by a
+silent one without full screen intent; it was taken for an answered call and
+removed from the host, whose screen went dark again. Tell the kinds of call
+apart by the call style and the buttons. A call in progress is now forwarded as
+"call.ongoing" with its hang up button marked, for the host's lock screen.
+
+Applies after 0006. Not built and not tested on a phone yet.
+
+--- a/services/java/id/waydro/server/WayDroidService.java
++++ b/services/java/id/waydro/server/WayDroidService.java
+@@ -495,23 +495,25 @@ public class WayDroidService extends SystemService {
+ 
+                 /* An incoming call is posted by a foreground service, and
+                  * WhatsApp marks it as a group summary too: without this
+-                 * exception it rang with nothing on the host's screen. The full
+-                 * screen intent tells ringing from a call in progress, which
+-                 * is updated all the time and must not be forwarded. */
+-                boolean incomingCall = isIncomingCall(notification);
+-                if (!incomingCall && Notification.CATEGORY_CALL.equals(notification.category)) {
+-                    // same key, answered now: take the ringing call off the host
++                 * exception it rang with nothing on the host's screen. A call
++                 * in progress is forwarded too, for the host's lock screen. */
++                final String callCategory = callCategory(notification);
++                final boolean isCall = !callCategory.isEmpty();
++                final boolean incomingCall = callCategory.equals(CALL_INCOMING);
++                if (isCall && mNotificationTextMap.containsKey(key)
++                        && !mNotificationTextMap.get(key).startsWith(callCategory + "\n")) {
++                    // same key, answered now: the ringing call goes, the call comes
+                     onNotificationRemoved(sbn);
+                 }
+ 
+-                if (!incomingCall && notification.isForegroundService()) {
++                if (!isCall && notification.isForegroundService()) {
+                     return;
+                 }
+                 /* Group summaries ("2 new messages", or no text at all, e.g.
+                  * the Google app's weather group) are not shown on their own
+                  * by Android; forwarded, they gave extra and empty (black)
+                  * bubbles in the host every time an app updated its group. */
+-                if (!incomingCall && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
++                if (!isCall && (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0) {
+                     return;
+                 }
+ 
+@@ -542,7 +544,7 @@ public class WayDroidService extends SystemService {
+                 }
+                 /* An update that shows nothing new (same title and text) must
+                  * not light the host's screen again. */
+-                String shownText = summary + "\n" + body;
++                String shownText = callCategory + "\n" + summary + "\n" + body;
+                 if (mNotificationIdMap.containsKey(key)
+                         && shownText.equals(mNotificationTextMap.get(key))) {
+                     return;
+@@ -570,6 +572,8 @@ public class WayDroidService extends SystemService {
+                             if (incomingCall) {
+                                 hostActionId = (androidAction.actionIntent.isActivity()
+                                         ? "call-answer-" : "call-decline-") + hostActionId;
++                            } else if (isCall && isHangUp(notification, androidAction)) {
++                                hostActionId = "call-hangup-" + hostActionId;
+                             }
+ 
+                             INotifications.Action hostAction = new INotifications.Action();
+@@ -585,7 +589,7 @@ public class WayDroidService extends SystemService {
+                 INotifications.ImageData image = getImageData(notification);
+ 
+                 // TODO: try to map the other Android categories to FDO categories
+-                String category = incomingCall ? "call.incoming" : "";
++                String category = callCategory;
+                 boolean suppressSound = true; // TODO: consider playing the sound on the desktop and silencing android instead
+                 int expireTimeout = INotifications.TIMEOUT_DEFAULT;
+                 boolean isResident = true;
+@@ -987,8 +991,37 @@ public class WayDroidService extends SystemService {
+         }
+     }
+ 
+-    private static boolean isIncomingCall(Notification n) {
+-        return Notification.CATEGORY_CALL.equals(n.category) && n.fullScreenIntent != null;
++    private static final String CALL_INCOMING = "call.incoming";
++    private static final String CALL_ONGOING = "call.ongoing";
++
++    /* What a call notification is for the host; "" when it is not a call.
++     * With the display off WhatsApp opens its own call page and at once
++     * replaces the ringing notification by a silent one: no full screen intent,
++     * no call style, only its decline and answer buttons. Taken for an answered
++     * call, it left the host's screen dark while the phone rang. */
++    private static String callCategory(Notification n) {
++        if (!Notification.CATEGORY_CALL.equals(n.category))
++            return "";
++        final int type = n.extras.getInt(Notification.EXTRA_CALL_TYPE, 0);
++        if (type == Notification.CallStyle.CALL_TYPE_ONGOING)
++            return CALL_ONGOING;
++        if (type == Notification.CallStyle.CALL_TYPE_INCOMING || n.fullScreenIntent != null)
++            return CALL_INCOMING;
++        boolean opensScreen = false, doesNot = false;
++        if (n.actions != null) {
++            for (Notification.Action a : n.actions) {
++                if (a.actionIntent == null) continue;
++                if (a.actionIntent.isActivity()) opensScreen = true; else doesNot = true;
++            }
++        }
++        return opensScreen && doesNot ? CALL_INCOMING : CALL_ONGOING;
++    }
++
++    private static boolean isHangUp(Notification n, Notification.Action a) {
++        final PendingIntent hangUp =
++                n.extras.getParcelable(Notification.EXTRA_HANG_UP_INTENT, PendingIntent.class);
++        return hangUp != null ? hangUp.equals(a.actionIntent)
++                              : n.actions.length == 1 && !a.actionIntent.isActivity();
+     }
+ 
+     private static String extraText(Notification n, String key) {

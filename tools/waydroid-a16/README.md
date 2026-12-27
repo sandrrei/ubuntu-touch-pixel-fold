@@ -33,7 +33,13 @@ Ubuntu Touch device on Halium 16, here the Pixel Fold (felix).
     from a notification while Waydroid was closed), switch to the full UI
     (`0002`, not within 3 s of `showApp()`); and forward no group summaries
     and read spannable titles/texts (`0003`): opening a WhatsApp chat gave
-    empty (black) bubbles in Lomiri;
+    empty (black) bubbles in Lomiri; and forward no playback controls and no
+    unchanged updates (`0004`): one lit the screen every 8.5 s; and forward
+    calls (`0005`, `0007`): WhatsApp's ringing notification is a foreground
+    service and a group summary, so it was dropped twice; and let a pressed
+    action open an activity (`0006`): Android 16 blocked the answer button. The
+    other half of the calls is in the google-felix overlay
+    (`notification_manager.py`);
   - `frameworks/base`: `UsbDeviceManager` ignores the host's USB state
     (reports `DISCONNECTED` unless `persist.waydroid.usb_state_from_host=true`):
     the USB port belongs to the host (adb, USB networking), and Android Auto
@@ -157,4 +163,5 @@ Commit new patches and this README, and update the table below.
 | Patch | In the image on the test phone |
 |---|---|
 | `external_stagefright-plugins/0001` (AV1, AAC) | yes, since 2026-12-18 |
+| `frameworks_waydroid/0004` to `0007`, `vendor_waydroid_init/0002` | yes, since 2026-12-27 |
 | all others | yes, since 2026-12-11 |

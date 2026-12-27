@@ -29,6 +29,10 @@ Ready in the overlay, check them on a clean install:
 - [ ] `felix-waydroid-power` thaws Waydroid when it gets frozen (it kept the phone awake)
 - [ ] VoLTE, experimental, off by default: `felix-volte` and three `fx` entries (2026-12-24). On a clean install check: off after the first boot and calls work; on, reboot, still registered; off, reboot, still off
 - [ ] Wi-Fi calling, experimental, off after every boot (2026-12-24, [docs/18](18-vowifi.md)). **Before the build:** `tools/felix-vowifi/build.sh --overlay <google-felix>/overlay/system`. On a clean install check: switch in Settings > Cellular is off; on: a call both ways; off: VoLTE as before; reboot: off. The 12-24 image does not have it
+- [ ] calls of Android apps from Ubuntu Touch, on the lock screen too (2026-12-27). Needs the Waydroid image with `frameworks_waydroid/0005` to `0007`
+- [ ] `felix-waydroid-sound`: more buffer for Bluetooth speakers (2026-12-27)
+- [ ] `felix-waydroid-google`, offered by `felix-waydroid-setup`: Google apps downloaded on the phone (2026-12-27). Not run on a phone yet
+- [ ] rebuilt `repowerd` and `lomiri-push-service`, both for the battery (in the overlay since 2026-12-27, on the test phone since 2026-12-13)
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:
@@ -51,6 +55,7 @@ With the release:
 - [ ] `external_stagefright-plugins/0001` (video in Facebook): built 2026-12-17, not on the test phone yet; after installing it, remove the overlay file from the phone, step 5 of the guide
 - [ ] `vendor_waydroid_init/0002` (Settings > System > Waydroid options could not save: the file belonged to root, and `fs.protected_regular=2` on the host refuses that): written 2026-12-22, not built. After installing it: change one harmless option, restart Waydroid, check that it stays
 - [ ] `frameworks_waydroid/0004` (playback controls and unchanged updates are not sent to Lomiri: on 2026-12-23 a notification lit the screen every 8.5 s for 8 minutes): written 2026-12-24, not built. Copy it to `~/dev/waydroid-a16/felix-patches/frameworks_waydroid/` first
+- [ ] `frameworks_waydroid/0005` to `0007` (incoming calls and calls in progress go to Ubuntu Touch, the answer button works): built 2026-12-27 and on the test phone. The public image is still to be built
 - [x] upload to the share: dated folder, and a copy in `waydroid`, because `felix-waydroid-setup` downloads only from there (2026-12-17; the same for every new image)
 
 ## Known problem, cause not found

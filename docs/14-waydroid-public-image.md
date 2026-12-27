@@ -46,11 +46,22 @@ sh install-to-phone.sh phablet@<phone-ip>
 
 then install on the phone as in step 1 (`~/waydroid-images`).
 
-### Adding a Google apps package to the public image
+### Add them to the public image: `felix-waydroid-google`
 
-Not tested on this image yet. If you try it (for example a GApps zip for
-Android 16 arm64 unpacked into `/var/lib/waydroid/overlay/system`), please
-report what worked.
+In builds from 2026-12-27; `felix-waydroid-setup` asks for it (yes by default).
+
+```sh
+felix-waydroid-google          # install
+felix-waydroid-google remove   # take them out; Android apps and data stay
+```
+
+It downloads the same files, at the same version, as the build with Google apps
+above, from the repository that build uses
+([WayDroid-ATV/android_vendor_gapps](https://github.com/WayDroid-ATV/android_vendor_gapps)),
+checks each one and puts them in Waydroid's overlay folder
+(`/var/lib/waydroid/overlay/system`). Best before the first start of Android.
+The download and the files are tested; **starting Android with them this way is
+not tested yet**.
 
 ### Register the device with Google
 
