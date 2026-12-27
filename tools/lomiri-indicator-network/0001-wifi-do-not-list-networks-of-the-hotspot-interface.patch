@@ -1,0 +1,68 @@
+Do not list the networks of the hotspot interface
+
+Phones with a second Wi-Fi interface for the hotspot (Pixel Fold: wlan1, from the Android
+property wifi.tethering.interface) showed every network twice in the indicator and in System
+Settings. Connecting in the second list asked for the password again and made a duplicate
+connection ("name 1"). The interface is left out only when another managed one exists.
+The hotspot itself does not use this list.
+
+diff --git a/src/indicator/nmofono/manager-impl.cpp b/src/indicator/nmofono/manager-impl.cpp
+index fbce6d1..9d31a12 100644
+--- a/src/indicator/nmofono/manager-impl.cpp
++++ b/src/indicator/nmofono/manager-impl.cpp
+@@ -42,6 +42,7 @@
+ #include <util/qhash-sharedptr.h>
+ 
+ #include <QMap>
++#include <QProcess>
+ #include <QList>
+ #include <QRegularExpression>
+ #include <QSettings>
+@@ -910,6 +911,26 @@ ManagerImpl::unlockModemByName(const QString &name)
+ }
+ 
+ 
++/**
++ * The interface Android uses for the hotspot, empty if unknown. Often the same
++ * one as for connecting to networks ("wlan0"), on some phones a second one.
++ */
++static QString hotspotInterface()
++{
++    static QString interface;
++    if (interface.isEmpty())
++    {
++        QProcess getprop;
++        getprop.start("getprop", QStringList{"wifi.tethering.interface"});
++        if (getprop.waitForFinished(2000))
++        {
++            interface = QString::fromUtf8(getprop.readAllStandardOutput()).trimmed();
++            qDebug() << "Several Wi-Fi interfaces, hotspot interface:" << interface;
++        }
++    }
++    return interface;
++}
++
+ QSet<wifi::WifiLink::SPtr>
+ ManagerImpl::wifiLinks() const
+ {
+@@ -921,6 +942,20 @@ ManagerImpl::wifiLinks() const
+             result.insert(dynamic_pointer_cast<wifi::WifiLink>(link));
+         }
+     }
++
++    // A second interface that is only there for the hotspot would show every
++    // network twice, and connecting there makes a duplicate connection.
++    if (result.size() > 1)
++    {
++        const QString hotspot = hotspotInterface();
++        for (auto it = result.begin(); !hotspot.isEmpty() && result.size() > 1 && it != result.end();)
++        {
++            if ((*it)->name() == hotspot)
++                it = result.erase(it);
++            else
++                ++it;
++        }
++    }
+     return result;
+ }
+ 

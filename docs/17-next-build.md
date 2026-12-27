@@ -33,6 +33,8 @@ Ready in the overlay, check them on a clean install:
 - [ ] `felix-waydroid-sound`: more buffer for Bluetooth speakers (2026-12-27)
 - [ ] `felix-waydroid-google`, offered by `felix-waydroid-setup`: Google apps downloaded on the phone (2026-12-27). Not run on a phone yet
 - [ ] rebuilt `repowerd` and `lomiri-push-service`, both for the battery (in the overlay since 2026-12-27, on the test phone since 2026-12-13)
+- [ ] `tools/lomiri-indicator-network`: Wi-Fi networks listed once, not twice (2026-12-27; in the overlay, tested on the test phone with the hotspot and a restart)
+- [ ] `felix-data-watchdog`: also repairs a name service that does not answer (2026-12-27; in the overlay, not proven on a real fault yet)
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:
@@ -62,6 +64,9 @@ With the release:
 
 - [ ] 2026-12-24: no picture on either display after about 9 hours of video in Waydroid; the system was alive, a reboot fixed it. `felix-black-report` collects what is needed if it happens again. Put it in `CHANGES.md` if the image is released before the cause is known
 - [ ] After a power-off with the charger connected the phone starts in charger mode with a black screen: hold the power button for about 10 s. To confirm
+
+- [ ] Restart (and probably Power off) from the menu with applications open: Lomiri crashes (SEGV) while it closes the windows and starts again, so the phone restarts only the second time. Seen since about 2026-12-23. Close the applications first
+- [ ] The hotspot takes a minute to start: `mechanicd returns -1` in the log of lomiri-indicator-network
 
 ## To look into (found with `felix-report` on 2026-12-17)
 
