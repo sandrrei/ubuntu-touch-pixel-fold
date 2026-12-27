@@ -80,7 +80,11 @@ ask first (Part 7).
 
 ## Part 2: from Android to the Android 16 base
 
-Skip this part if the phone already runs this port.
+**Skip this whole part if the phone already runs this port: go to Part 3.**
+
+The commands in this part are only for **Google's files** (step 4). Never run them in a
+`felix-ut-<date>` or `felix-waydroid-<date>` folder: the `system.img` and `vendor.img` for
+Waydroid have the same names and would replace the base that this port needs.
 
 **1. Update Android** to the newest version in its settings. This gives the bootloader
 and radio that this port keeps.
@@ -104,7 +108,7 @@ from [Google](https://developers.google.com/android/images#felix). Unpack it, th
 unpack the `image-felix-*.zip` inside it, and open a terminal in that last folder. You
 only need files of that inner folder.
 
-**5. Flash it piece by piece.** In the bootloader, slot A (see Part 1):
+**5. Flash it piece by piece**, in the folder with Google's files. In the bootloader, slot A (see Part 1):
 
 ```sh
 fastboot flash boot_a boot.img
@@ -150,7 +154,9 @@ until its data is erased: go on with Part 3.
 
 ## Part 3: flash Ubuntu Touch
 
-Open a terminal in the `felix-ut-<date>` folder. **This erases the phone.**
+Open a terminal in the `felix-ut-<date>` folder. **This erases the phone.** You need only
+the commands of this part. A command that asks for `pvmfw.img` or `vbmeta.img` belongs to
+Part 2.
 
 **1. In the bootloader:**
 
