@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 # Qt 6 build-deps (the 24.04-2.x repo does not carry Mir >= 2.25 for arm64).
 grep -v -E '^ +(libmir(al|common|core|oil|server|wayland)-dev|qt6-|lib[a-z-]*qt6[a-z-]*-dev)' \
     "$SRC/debian/control" > "$HERE/control"
-docker build --platform linux/arm64 -t qtmir-build-arm64 "$HERE"
+docker build --network host --platform linux/arm64 -t qtmir-build-arm64 "$HERE"
 docker run --rm --platform linux/arm64 -u "$(id -u):$(id -g)" -v "$SRC":/src qtmir-build-arm64 bash -c '
   set -e
   cmake -S /src -B /src/build-felix -DWITH_CONTENTHUB=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo \

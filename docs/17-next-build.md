@@ -37,6 +37,8 @@ Ready in the overlay, check them on a clean install:
 - [ ] `felix-data-watchdog`: also repairs a name service that does not answer (2026-12-27; in the overlay, not proven on a real fault yet)
 - [ ] `tools/lomiri-windowmanager`: "Restart" from the menu works at the first try with applications open (2026-12-27; in the overlay, one restart tested on the test phone)
 - [ ] adb asks before it trusts a new computer (`adbd.service.d/felix-secure.conf`, 2026-12-27; the question appears on the test phone). Say in `CHANGES.md` that older images do not ask
+- [ ] fingerprint ready about 30 s earlier: `felix-fps-stop` removed, `felix-power-tweaks` no longer stops `fps_hal` (2026-12-28; on the test phone: ready 7 s after its service starts, 32 s before). Check: `felix-fingerprint-hal` says "registered (try 1)"
+- [ ] qtmir `0011`: Lomiri could crash right after the passcode at boot, because the fold watcher read the environment while it was being changed (2026-12-28; built, in the overlay; the crash is rare, so watch it for some days)
 - [ ] kernel patch `0002-pcie-exynos-keep-normal-link-starts-out-of-dmesg` (needs a new `vendor_kernel_boot`)
 
 Check before building:

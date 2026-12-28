@@ -68,7 +68,7 @@ before updating the phone.
 
 | Project | Change | Patch | What is missing |
 |---|---|---|---|
-| `qtmir` | Two panels, live switch on fold and unfold | `tools/qtmir-build/patches/0001`, `0003`, `0005`–`0010` | a generic design for foldables; talk to the maintainers first |
+| `qtmir` | Two panels, live switch on fold and unfold | `tools/qtmir-build/patches/0001`, `0003`, `0005`–`0011` | a generic design for foldables; talk to the maintainers first |
 | `sensorfw` | Switch sensors on fold | `tools/sensorfw/0002` | as above |
 | `sensorfw` | Double tap to wake through the sensor hub, for phones whose touch driver has no gesture switch (Tensor Pixels); repowerd and System Settings already have their side | `tools/sensorfw/0003` | as above; tuning not finished |
 | `qtubuntu-camera` | Mirror per sensor | `tools/qtubuntu-camera/0002` | depends on !33 |

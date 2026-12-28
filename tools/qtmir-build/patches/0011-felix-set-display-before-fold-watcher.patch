@@ -1,0 +1,81 @@
+felix: set DISPLAY before the fold watcher starts
+
+Lomiri died with SIGSEGV 0.4 s after it started for the user's session
+(2026-12-28 08:30:28, right after the passcode); the session came back by itself
+and asked for the passcode again. Core file: the fold watcher thread (0003) in
+getenv(), called from FoldWatcher::openLidDevice(), reading an environment
+array that had already been freed.
+
+QMirServerPrivate's start callback created the ScreensController, which starts
+that thread, and then called setenv("DISPLAY"). setenv() may move the array, and
+glibc 2.39 does not protect a getenv() running in another thread.
+
+DISPLAY is now set first, and the watcher reads the name of its input device
+before its thread starts.
+
+Against qtmir ubports/24.04-2.x with 0001-0010 applied.
+
+diff -ru a/src/platforms/mirserver/qmirserver_p.cpp b/src/platforms/mirserver/qmirserver_p.cpp
+--- a/src/platforms/mirserver/qmirserver_p.cpp	2026-12-28 08:39:35.447000000 +0000
++++ b/src/platforms/mirserver/qmirserver_p.cpp	2026-12-28 08:39:35.471000000 +0000
+@@ -192,8 +192,9 @@
+ 
+     runner.add_start_callback([&]
+     {
+-        screensController = m_mirServerHooks.createScreensController(screensModel);
+-        m_mirServerHooks.createInputDeviceObserver();
++        // felix: set DISPLAY before the screens controller starts its fold watcher.
++        // That thread reads the environment, and setenv() can free the memory
++        // that another thread's getenv() is reading (crash of 2026-12-28).
+         if (auto const x11_display = runner.x11_display())
+         {
+             const auto displayVar = x11_display.value();
+@@ -201,6 +202,8 @@
+             exportEnvVarToDbus("DISPLAY", displayVar);
+             exportEnvVarToSystemd("DISPLAY", displayVar);
+         }
++        screensController = m_mirServerHooks.createScreensController(screensModel);
++        m_mirServerHooks.createInputDeviceObserver();
+     });
+ 
+     runner.add_start_callback(startCallback);
+diff -ru a/src/platforms/mirserver/screenscontroller.cpp b/src/platforms/mirserver/screenscontroller.cpp
+--- a/src/platforms/mirserver/screenscontroller.cpp	2026-12-28 08:39:35.444000000 +0000
++++ b/src/platforms/mirserver/screenscontroller.cpp	2026-12-28 08:39:35.469000000 +0000
+@@ -53,6 +53,8 @@
+ public:
+     explicit FoldWatcher(std::function<void()> onFoldChanged)
+         : m_onFoldChanged(std::move(onFoldChanged))
++        , m_inputName(qEnvironmentVariableIsSet("QTMIR_FOLD_INPUT_NAME")
++            ? qgetenv("QTMIR_FOLD_INPUT_NAME") : QByteArrayLiteral("hall effect sensor"))
+     {
+         s_instances++;
+         m_thread = std::thread([this] { run(); });
+@@ -70,17 +72,15 @@
+     static bool running() { return s_instances > 0; }
+ 
+ private:
+-    static int openLidDevice()
++    int openLidDevice() const
+     {
+-        const QByteArray wanted = qEnvironmentVariableIsSet("QTMIR_FOLD_INPUT_NAME")
+-            ? qgetenv("QTMIR_FOLD_INPUT_NAME") : QByteArrayLiteral("hall effect sensor");
+         for (int i = 0; i < 32; i++) {
+             const QByteArray dev = "/dev/input/event" + QByteArray::number(i);
+             const int fd = ::open(dev.constData(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+             if (fd < 0)
+                 continue;
+             char name[256] = {0};
+-            if (::ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && wanted == name) {
++            if (::ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) >= 0 && m_inputName == name) {
+                 qInfo().nospace() << "qtmir.fold: watching " << dev;
+                 return fd;
+             }
+@@ -305,6 +305,7 @@
+     }
+ 
+     std::function<void()> m_onFoldChanged;
++    const QByteArray m_inputName;   // read before the thread starts
+     std::atomic<bool> m_stop{false};
+     bool m_pending{false};      // felix: a lid change waits for the display to be on
+     std::thread m_thread;
