@@ -1,0 +1,10 @@
+# felix: Waydroid's own software KeyMint is intentionally NOT started.
+# This empties the stock rc (which defined `service vendor.keymint-default`),
+# so keystore2 finds no local IKeyMintDevice and the libbinder bridge routes
+# it to the host's hardware KeyMint instead (see hostaidls.conf).
+#
+# Side effect: this binary also served ISharedSecret and ISecureClock, so both
+# are now absent in Waydroid. ISharedSecret is removed from the VINTF manifest
+# (see sharedsecret-service.xml) so keystore2 does not wait for it. Do NOT route
+# ISharedSecret to the host: the host runs its own shared-secret agreement for
+# the fingerprint HAL, and a second negotiation from Waydroid can clash with it.

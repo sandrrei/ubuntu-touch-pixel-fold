@@ -122,7 +122,12 @@ sudo systemctl enable  --now felix-pif-refresh.timer   # resume
 `disable` of the Magisk recipe also turns the timer off. This applies to every
 device using this recipe.
 
-## Apps that need a Play Integrity verdict — not possible in Waydroid
+## Apps that need a Play Integrity verdict
+
+**Update (2026-12-28): BASIC is now possible** by routing Waydroid's keystore to
+the host's hardware KeyMint — see [19-waydroid-hardware-keymint.md](19-waydroid-hardware-keymint.md).
+The finding below is the original one with Waydroid's *software* keystore, which
+is why every verdict failed.
 
 Some apps ask Google for a Play Integrity verdict and refuse to work without
 one. Example (2026-12-08): the Claude app installed from the Play Store
@@ -146,20 +151,24 @@ error), so the red is a real negative verdict. On Android 13 and later the
 Play Store adds a key attestation to the request, and since May 2025 Google
 requires hardware-backed signals for every verdict on these versions
 ([Google: improved verdicts](https://developer.android.com/google/play/integrity/improvements)).
-In Waydroid the keystore is software-only and remote key provisioning (RKP) is
-off, so there is no hardware attestation, and even BASIC fails. A changed
-fingerprint does not help. DEVICE would in any case need a locked bootloader
-and a certified factory image.
+With Waydroid's *software* keystore and remote key provisioning (RKP) off there
+is no hardware attestation, so even BASIC fails; a changed fingerprint does not
+help. Routing the keystore to the host's hardware KeyMint makes BASIC pass
+honestly (see 19-waydroid-hardware-keymint.md). DEVICE would in any case need a
+locked bootloader and a certified image, so it stays impossible on this unlocked
+port.
 
 So:
 
 - Apps that only look for root on the phone (gov.pt / Chave Móvel Digital) work
   with the recipe above.
-- Apps that need a Play Integrity verdict do not work in Waydroid, and there is
-  no stable fix. Use their website when there is one (Claude works fully at
+- Apps satisfied by a BASIC verdict can work once the keystore is routed to the
+  host hardware KeyMint (see 19-waydroid-hardware-keymint.md).
+- Apps that require a DEVICE verdict do not work in Waydroid, and there is no
+  stable, honest fix. Use their website when there is one (Claude works fully at
   claude.ai in Morph or as a web app on the home screen), or keep a certified
-  Android phone for the few that exist only as an app (some banking and
-  payment apps).
+  Android phone for the few that exist only as an app (some banking, payment and
+  government-ID apps).
 
 Note: `waydroid logcat` printed nothing on this image; `sudo waydroid shell --
 logcat -d` works.
