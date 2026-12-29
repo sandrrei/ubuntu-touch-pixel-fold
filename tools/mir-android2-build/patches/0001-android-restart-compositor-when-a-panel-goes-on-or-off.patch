@@ -1,0 +1,68 @@
+android: restart the compositor when a panel goes on or off
+
+On a Pixel Fold the inner panel flickered and stayed dark after unfolding
+(2026-12-29). The system compositor went on presenting frames for the cover
+panel, which was off: "presentDisplay:: fail to deliver win_config (-22)".
+
+- Display::apply_if_configuration_preserves_display_buffers() applied a
+  configuration that swaps the panels without restarting the compositor. Its
+  thread lists the panels only when it starts, so it kept the old one. It now
+  returns false when an output goes on or off; Mir then stops the compositor,
+  applies the configuration and starts it again.
+- DisplayGroup::post() committed the contents of every display. Displays that
+  are off are now left out.
+
+Against mir-android2-platform 72f96d2.
+
+diff -ru a/src/platforms/android/server/display.cpp b/src/platforms/android/server/display.cpp
+--- a/src/platforms/android/server/display.cpp	2026-03-20 08:48:36.000000000 +0000
++++ b/src/platforms/android/server/display.cpp	2026-12-29 08:24:33.689000000 +0000
+@@ -365,6 +365,27 @@
+      * connections and configure's checking.
+      */
+     std::lock_guard<decltype(configuration_mutex)> lock{configuration_mutex};
++
++    /*
++     * The compositor thread lists the display buffers that are on once, when it starts.
++     * When an output goes on or off (every fold of a foldable) that list would be stale:
++     * it would go on drawing for the panel that went off. Ask for a restart of the
++     * compositor around the change.
++     */
++    bool power_changes{false};
++    conf.for_each_output(
++        [this, &power_changes](mg::DisplayConfigurationOutput const& output)
++        {
++            if (output.id == config.primary().id ||
++                (output.id == config.external().id && config.external().connected))
++            {
++                power_changes |= (output.power_mode == mir_power_mode_off) !=
++                                 (config[output.id].power_mode == mir_power_mode_off);
++            }
++        });
++    if (power_changes)
++        return false;
++
+     if (config.output_connections() == old_outputs) {
+         mir::log_info("does not invalidate display buffers");
+         configure_locked(conf, lock);
+diff -ru a/src/platforms/android/server/display_group.cpp b/src/platforms/android/server/display_group.cpp
+--- a/src/platforms/android/server/display_group.cpp	2026-03-20 08:48:36.000000000 +0000
++++ b/src/platforms/android/server/display_group.cpp	2026-12-29 08:24:33.689000000 +0000
+@@ -88,10 +88,16 @@
+     std::list<DisplayContents> contents;
+     {
+         std::unique_lock<decltype(guard)> lk(guard);
++        // A panel that is off cannot take a frame: the hardware refuses the commit, and
++        // on a foldable the attempt disturbs the panel that is on.
+         for(auto const& db : dbs)
+-            contents.emplace_back(db.second->contents());
++            if (db.second->power_mode() != mir_power_mode_off)
++                contents.emplace_back(db.second->contents());
+     }
+ 
++    if (contents.empty())
++        return;
++
+     try
+     {
+         device->commit(contents);

@@ -1,0 +1,227 @@
+#!/usr/bin/python3
+# Felix: keep only the panel in use powered.
+#
+# The Pixel Fold has two built-in panels. When the screen turns on,
+# lomiri-system-compositor powers both of them, and the panel that is not in
+# use stays on behind the scenes (about 100 mA with the phone folded).
+# lomiri-system-compositor sees the inner panel as an "internal" output (LVDS)
+# and the cover panel as an "external" one (DisplayPort), and its D-Bus API
+# can turn each group on and off. This service follows its ActiveOutputs
+# property and the lid switch, and while the screen is on keeps only the panel
+# in use powered: the cover panel when folded, the inner panel when open.
+# With the screen off (both groups off) it does nothing.
+#
+# On a fold or unfold, the panel that comes into use is turned on at once, but
+# the other one only SETTLE seconds later: turning a panel off while Lomiri
+# (qtmir) is still moving the shell between panels crashed Lomiri.
+#
+# A panel that is turned on shows the system compositor's last frame for it
+# (an old image, turned the wrong way) until Lomiri has drawn on it. So on a
+# fold or unfold its backlight is switched off here; qtmir switches it back on
+# once the shell has drawn on that panel (QTMIR_PANEL_ON_FRAMES). DARK_MS is
+# only a fallback, in case qtmir does not.
+#
+# With the patched Mir platform library (tools/mir-android2-build in
+# ubuntu-touch-pixel-fold) Lomiri's own configuration switches both panels on a
+# fold, so this service leaves the power alone at that moment: two orders within
+# 0.3 s from two threads of lomiri-system-compositor could freeze it. With the
+# stock library set FELIX_PANEL_POWER_ON_FOLD=1 (as before).
+import array, fcntl, os, time
+
+from gi.repository import Gio, GLib
+
+LSC = "com.lomiri.SystemCompositor.Display"
+PATH = "/com/lomiri/SystemCompositor/Display"
+EVIOCGSW = 0x8002451b   # EVIOCGSW(2): switch states; bit 0 = SW_LID (1 = folded)
+SETTLE = 5              # seconds after a fold/unfold before the unused panel goes off
+DARK_MS = int(os.environ.get("FELIX_PANEL_DARK_MS", "3000"))  # fallback: backlight back on after a switch
+POWER_ON_FOLD = os.environ.get("FELIX_PANEL_POWER_ON_FOLD", "0") == "1"
+BL_POWER = {"internal": "/sys/class/backlight/panel0-backlight/bl_power",
+            "external": "/sys/class/backlight/panel1-backlight/bl_power"}
+
+bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+lid_fd = -1
+settle_until = 0.0
+# A fold/unfold while the display is off: qtmir (0010) moves the shell to the
+# new panel only once the display is on again, ~0.8 s later. Until then the
+# panel now in front shows the system compositor's old frame (the other
+# panel's picture, upright, in a corner), so when the display comes on in
+# another lid state than it went off in, keep that panel's backlight off until
+# qtmir has drawn on it (or DARK_MS). Lid events can arrive late around
+# suspend, so the lid state is compared, not counted.
+folded_at_display_off = None
+
+
+def log(msg):
+    print("felix-panel-power: " + msg, flush=True)
+
+
+def read_str(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def open_lid():
+    for entry in sorted(os.listdir("/sys/class/input")):
+        if entry.startswith("event") and \
+                read_str("/sys/class/input/%s/device/name" % entry) == "hall effect sensor":
+            try:
+                return os.open("/dev/input/" + entry, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                return -1
+    return -1
+
+
+def folded():
+    """True folded, False open, None unknown."""
+    if lid_fd < 0:
+        return None
+    buf = array.array("B", [0, 0])
+    try:
+        fcntl.ioctl(lid_fd, EVIOCGSW, buf, True)
+    except OSError:
+        return None
+    return bool(buf[0] & 1)
+
+
+def active_outputs():
+    """(internal, external) outputs that are on, or None."""
+    try:
+        v = bus.call_sync(LSC, PATH, "org.freedesktop.DBus.Properties", "Get",
+                          GLib.Variant("(ss)", (LSC, "ActiveOutputs")),
+                          GLib.VariantType("(v)"), Gio.DBusCallFlags.NONE, 3000, None)
+        return tuple(v.unpack()[0])
+    except GLib.Error:
+        return None
+
+
+def lsc(method, what):
+    try:
+        bus.call_sync(LSC, PATH, LSC, method, GLib.Variant("(s)", (what,)),
+                      None, Gio.DBusCallFlags.NONE, 5000, None)
+        return True
+    except GLib.Error as e:
+        log("%s(%s) failed: %s" % (method, what, e.message))
+        return False
+
+
+def write_str(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(value)
+        return True
+    except OSError as e:
+        log("cannot write %s: %s" % (path, e))
+        return False
+
+
+dark_generation = 0
+
+
+def keep_dark(output):
+    """Backlight of `output` off now, back on after DARK_MS (unless a newer switch came)."""
+    global dark_generation
+    if DARK_MS <= 0:
+        return
+    dark_generation += 1
+    gen = dark_generation
+    write_str(BL_POWER[output], "4")
+    log("%s panel dark until qtmir has drawn on it" % ("inner" if output == "internal" else "cover"))
+
+    def light():
+        if gen == dark_generation and folded() == (output == "external") \
+                and read_str(BL_POWER[output]) != "0":
+            write_str(BL_POWER[output], "0")
+            log("%s panel lit by the %d ms fallback" % ("inner" if output == "internal" else "cover", DARK_MS))
+        return False
+    GLib.timeout_add(DARK_MS, light)
+
+
+def apply(reason, dark=False, power=True):
+    is_folded = folded()
+    outputs = active_outputs()
+    if is_folded is None or outputs is None:
+        return
+    internal, external = outputs
+    if internal + external == 0:
+        return                      # screen off: leave it to repowerd
+    use, unused = ("external", "internal") if is_folded else ("internal", "external")
+    on = {"internal": internal, "external": external}
+    if dark:
+        keep_dark(use)
+    if not power:
+        return
+    if on[use] == 0:
+        t0 = time.monotonic()
+        lsc("TurnOn", use)
+        # TurnOn switches the backlight back on, which shows the system
+        # compositor's old frame: switch it off again, unless TurnOn took so
+        # long that qtmir may already have switched it on for the new frames.
+        if dark and time.monotonic() - t0 < 0.8:
+            write_str(BL_POWER[use], "4")
+    if on[unused] > 0 and time.monotonic() >= settle_until:
+        if lsc("TurnOff", unused):
+            log("%s: %s panel off" % (reason, "inner" if unused == "internal" else "cover"))
+
+
+def on_properties_changed(conn, sender, path, iface, signal, params, *args):
+    global folded_at_display_off
+    changed = params.unpack()[1]
+    if "ActiveOutputs" not in changed:
+        return
+    outputs = active_outputs()
+    if outputs is not None and sum(outputs) == 0:
+        folded_at_display_off = folded()        # display off
+        return
+    if folded_at_display_off is not None and folded() is not None \
+            and folded() != folded_at_display_off:
+        folded_at_display_off = None
+        apply("screen on after a lid change", dark=True)
+        return
+    folded_at_display_off = None
+    apply("screen on")
+
+
+def settled():
+    apply("fold" if folded() else "unfold")
+    return False
+
+
+def on_lid(fd, condition):
+    global lid_fd, settle_until
+    try:
+        while os.read(fd, 4096):
+            pass
+    except BlockingIOError:
+        pass
+    except OSError:
+        os.close(fd)
+        lid_fd = -1
+        GLib.timeout_add_seconds(5, find_lid)
+        return False
+    settle_until = time.monotonic() + SETTLE
+    apply("fold" if folded() else "unfold", dark=True, power=POWER_ON_FOLD)
+    GLib.timeout_add(int(SETTLE * 1000) + 200, settled)
+    return True
+
+
+def find_lid():
+    """Find the lid switch (it disappears while the Hall sensor is disabled)."""
+    global lid_fd
+    lid_fd = open_lid()
+    if lid_fd < 0:
+        return True                 # try again later
+    GLib.io_add_watch(lid_fd, GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, on_lid)
+    apply("start")
+    return False
+
+
+bus.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged", PATH,
+                     LSC, Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE, on_properties_changed)
+if find_lid():
+    log("no lid switch yet; retrying every 5 s")
+    GLib.timeout_add_seconds(5, find_lid)
+GLib.MainLoop().run()

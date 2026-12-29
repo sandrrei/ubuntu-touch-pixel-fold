@@ -1,0 +1,94 @@
+mirclient: add the new screens before removing the old ones
+
+On a foldable each fold or unfold replaces the only output by another one.
+QMirClientScreenObserver::update() announced the removed screen first, so for a
+moment the application had no screen: QGuiApplication emitted
+primaryScreenChanged(nullptr), and QtWebEngine crashed in QScreen::geometry()
+(Morph on a Pixel Fold, SIGSEGV on every fold and unfold, 2026-12-29).
+
+- Announce the new screens first, then remove the old ones.
+- Move the windows to the new primary screen before the old one is removed. Left
+  to Qt, the platform windows are destroyed and re-created hidden.
+- Keep an old screen while no output is enabled.
+- handlePrimaryScreenChanged() is no longer called with a null screen.
+
+Against qtubuntu b4f0209 (also applies to main 977a4c0).
+
+diff -ru a/src/ubuntumirclient/qmirclientintegration.cpp b/src/ubuntumirclient/qmirclientintegration.cpp
+--- a/src/ubuntumirclient/qmirclientintegration.cpp	2026-06-11 09:33:16.000000000 +0000
++++ b/src/ubuntumirclient/qmirclientintegration.cpp	2026-12-29 07:47:35.084000000 +0000
+@@ -182,13 +182,27 @@
+         QWindowSystemInterface::handleScreenAdded(screen, mScreenObserver->screens().first() == screen);
+     });
+     connect(mScreenObserver.data(), &QMirClientScreenObserver::screenRemoved, [this](QMirClientScreen *screen) {
+-        bool isPrimary = (QGuiApplication::primaryScreen() == screen->screen());
++        QMirClientScreen* nextPrimary = mScreenObserver->screens().count() > 0 ? mScreenObserver->screens().first() : nullptr;
+ 
+-        QWindowSystemInterface::handleScreenRemoved(screen);
+-        if (isPrimary) {
+-            QMirClientScreen* nextPrimary = mScreenObserver->screens().count() > 0 ? mScreenObserver->screens().first() : nullptr;
+-            QWindowSystemInterface::handlePrimaryScreenChanged(nextPrimary);
++        if (nextPrimary) {
++            // Move the windows before the screen goes away. If this is left to Qt, it
++            // destroys and re-creates their Mir windows and leaves them hidden.
++            Q_FOREACH (QWindow *w, QGuiApplication::allWindows()) {
++                if (w->isTopLevel() && w->screen() == screen->screen()) {
++                    QWindowSystemInterface::handleWindowScreenChanged<QWindowSystemInterface::SynchronousDelivery>(
++                                w, nextPrimary->screen());
++                }
++            }
++            // The moved windows have their buffers already and will not report it again.
++            if (screen->receivedInitialBuffer() && !nextPrimary->receivedInitialBuffer()) {
++                nextPrimary->onInitialBuffer();
++            }
++            if (QGuiApplication::primaryScreen() == screen->screen()) {
++                QWindowSystemInterface::handlePrimaryScreenChanged(nextPrimary);
++            }
+         }
++
++        QWindowSystemInterface::handleScreenRemoved(screen);
+     });
+ 
+     Q_FOREACH (auto screen, mScreenObserver->screens()) {
+diff -ru a/src/ubuntumirclient/qmirclientscreen.h b/src/ubuntumirclient/qmirclientscreen.h
+--- a/src/ubuntumirclient/qmirclientscreen.h	2026-06-11 09:33:16.000000000 +0000
++++ b/src/ubuntumirclient/qmirclientscreen.h	2026-12-29 07:47:35.084000000 +0000
+@@ -84,6 +84,7 @@
+     void setAdditionalMirDisplayProperties(float scale, MirFormFactor formFactor, int dpi);
+     void handleWindowSurfaceResize(int width, int height);
+     void onInitialBuffer();
++    bool receivedInitialBuffer() const { return mReceivedInitialBuffer; }
+ 
+     // QObject methods.
+     void customEvent(QEvent* event) override;
+diff -ru a/src/ubuntumirclient/qmirclientscreenobserver.cpp b/src/ubuntumirclient/qmirclientscreenobserver.cpp
+--- a/src/ubuntumirclient/qmirclientscreenobserver.cpp	2026-06-11 09:33:16.000000000 +0000
++++ b/src/ubuntumirclient/qmirclientscreenobserver.cpp	2026-12-29 07:47:35.084000000 +0000
+@@ -141,9 +141,10 @@
+         mIgnoredScreenList.removeFirst();
+     }
+ 
+-    // Announce old & unused Screens, should be deleted by the slot
+-    Q_FOREACH (const auto screen, oldScreenList) {
+-        Q_EMIT screenRemoved(screen);
++    // Never leave the client without a screen: while no output is enabled, keep one of
++    // the old screens. It goes away on the update that brings a new one.
++    if (mScreenList.isEmpty() && !oldScreenList.isEmpty()) {
++        mScreenList.append(oldScreenList.takeFirst());
+     }
+ 
+     /*
+@@ -157,6 +158,13 @@
+         Q_EMIT screenAdded(screen);
+     }
+ 
++    // Announce old & unused Screens, should be deleted by the slot. This comes after the
++    // new ones: when the only output is replaced by another (foldables), the client would
++    // otherwise have no screen for a moment, and QtWebEngine crashes on a null primary screen.
++    Q_FOREACH (const auto screen, oldScreenList) {
++        Q_EMIT screenRemoved(screen);
++    }
++
+     qCDebug(mirclient) << "=======================================";
+     for (auto screen: mScreenList) {
+         qCDebug(mirclient) << screen << "- id:" << screen->mirOutputId()
