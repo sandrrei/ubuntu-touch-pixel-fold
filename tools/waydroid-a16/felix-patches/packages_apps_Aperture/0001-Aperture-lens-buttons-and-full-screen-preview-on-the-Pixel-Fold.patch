@@ -1,0 +1,33 @@
+Subject: [PATCH] Aperture: lens buttons and full screen preview on the Pixel Fold
+
+Buttons 0.7x 1x 2x 4x 5x for the rear logical camera; the preview fills the space
+between the bars. The photo keeps the edges that are outside the screen.
+---
+diff -ru a/app/src/main/res/layout/activity_camera.xml b/app/src/main/res/layout/activity_camera.xml
+--- a/app/src/main/res/layout/activity_camera.xml	2026-12-29 21:07:09.588000000 +0000
++++ b/app/src/main/res/layout/activity_camera.xml	2026-12-29 21:07:09.613000000 +0000
+@@ -22,7 +22,7 @@
+         app:layout_constraintEnd_toEndOf="parent"
+         app:layout_constraintStart_toStartOf="parent"
+         app:layout_constraintTop_toTopOf="parent"
+-        app:scaleType="fitCenter" />
++        app:scaleType="fillCenter" />
+ 
+     <org.lineageos.aperture.ui.views.PreviewBlurView
+         android:id="@+id/previewBlurView"
+diff -ru a/app/src/main/res/values/config.xml b/app/src/main/res/values/config.xml
+--- a/app/src/main/res/values/config.xml	2026-12-29 21:07:09.583000000 +0000
++++ b/app/src/main/res/values/config.xml	2026-12-29 21:07:09.612000000 +0000
+@@ -79,7 +79,11 @@
+              </string-array>
+     -->
+     <string-array name="config_logicalZoomRatios">
+-        <!-- No configuration by default. -->
++        <!-- Pixel Fold (felix), rear camera: 0.6617 to 20 -->
++        <item>0</item> <item>0.7</item> <item>0.6617</item>
++        <item>0</item> <item>2.0</item> <item>2.0</item>
++        <item>0</item> <item>4.0</item> <item>4.0</item>
++        <item>0</item> <item>5.0</item> <item>5.0</item>
+     </string-array>
+ 
+     <!-- Whether we should use high resolution output size or not.
