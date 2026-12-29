@@ -19,10 +19,9 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 Clean install confirmed on a second Pixel Fold (USA, AT&T network): first start, calls with
 VoLTE, folding, and Waydroid with the Google apps.
 
-> **Coming from an older image with an Android 16 bootloader** (`fastboot getvar
-> version-bootloader` says `felix-16...`)? Do not open the Fingerprint page in System
-> Settings: it restarts the phone. From 2026-12-29 on the fingerprint reader is switched off
-> on such phones. It works with the Android 17 bootloader.
+> **Fingerprint:** works with the Android 17 bootloader. With the Android 16 one
+> (`fastboot getvar version-bootloader` says `felix-16...`) the reader is switched off,
+> because it would restart the phone.
 
 > **Emergency calls:** where the operator has no 2G or 3G, as in the USA, expect that 911
 > does **not** work, even if normal calls do. Carry another phone.
