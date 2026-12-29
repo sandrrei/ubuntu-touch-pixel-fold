@@ -200,6 +200,10 @@ fastboot reboot
 - **eSIM:** install USim from the OpenStore. After switching a profile on or off, run
   `sudo systemctl restart ofono`. If there is still no network, switch the profile off
   and on again, then restart oFono once more.
+- **Fingerprint:** works with the Android 17 bootloader (Part 2, step 1). With the Android 16
+  one (`fastboot getvar version-bootloader` says `felix-16...`) it is switched off, because it
+  restarts the phone. **In images before 2026-12-29 do not open that page** on such a phone.
+  Do not flash another bootloader for it.
 - **SSH over USB**, for people who want it:
   [docs/13](https://github.com/sandrrei/ubuntu-touch-pixel-fold/blob/main/docs/13-flash-and-ssh.md).
 - **Do not install system updates** from System Settings: they replace files of this
@@ -243,7 +247,8 @@ Do not use `felix-waydroid-setup --force` for an update: it starts over.
 |---|---|
 | `fastboot` does not find the phone | Another cable or USB port; on Linux also try with `sudo` |
 | Black screen or repeated start | Hold Power for 10 seconds, up to three times |
-| Only a battery picture when plugged in | Charging mode: hold Power for 10 seconds |
+| Only a battery picture when plugged in | Charging mode: a short press does nothing. Hold Power for up to 30 seconds, let go when the screen flickers, then press it once |
+| No Fingerprint entry in System Settings | On purpose with a bootloader older than Android 17: see Part 4 |
 | Never starts after coming from Android | Part 2 step 7 (verified boot), then Part 3 again |
 | Back to Android | Part 2 steps 4 and 5. Not the bootloader, not the radio, not `flash-all` |
 
