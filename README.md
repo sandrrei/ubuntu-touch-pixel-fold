@@ -15,7 +15,17 @@ Maintainer: **Sandro Rei** ([@sandrrei](https://github.com/sandrrei))
 
 ## Downloads
 
-**Public image: build 2026-12-06.** Unofficial, work in progress, flash at your own risk.
+**Public image: build 2026-12-29.** Unofficial, work in progress, flash at your own risk.
+Clean install confirmed on a second Pixel Fold (USA, AT&T network): first start, calls with
+VoLTE, folding, and Waydroid with the Google apps.
+
+> **Coming from an older image with an Android 16 bootloader** (`fastboot getvar
+> version-bootloader` says `felix-16...`)? Do not open the Fingerprint page in System
+> Settings: it restarts the phone. From 2026-12-29 on the fingerprint reader is switched off
+> on such phones. It works with the Android 17 bootloader.
+
+> **Emergency calls:** where the operator has no 2G or 3G, as in the USA, expect that 911
+> does **not** work, even if normal calls do. Carry another phone.
 
 ➡️ **https://nextcloud.srei.duckdns.org/s/tHwJNt5PYBr5JoT**
 
@@ -26,7 +36,7 @@ and check the slot of your phone before you flash anything.
 |---|---|
 | `INSTALL.md` | the guide |
 | `felix-ut-<date>` | Ubuntu Touch: boot images, `rootfs.img` |
-| `felix-waydroid-<date>` | Android images for Waydroid (optional), newest 2026-12-17 |
+| `felix-waydroid-<date>` | Android images for Waydroid (optional), newest 2026-12-27 |
 | `waydroid` | copy of the newest Waydroid images, used by `felix-waydroid-setup` |
 
 What changed is in the `CHANGES.md` of each folder. Verify your download before flashing:
@@ -48,7 +58,7 @@ sha256sum -c SHA256SUMS
 
 ### Waydroid (optional)
 
-> **New, not yet tested on a clean install.** Report problems in the XDA thread.
+> Tested on a clean install of the 2026-12-29 image. Report problems in the XDA thread.
 
 The Ubuntu Touch image does not include the Android images for Waydroid. Install
 them only if you want Android apps. On the phone, in a terminal or over SSH:
@@ -66,8 +76,9 @@ images you already copied to the phone, pass their folder:
 The images are LineageOS 23.2 for Waydroid (Android 16), built with this port's
 patches (host GPU, camera provider; see [tools/waydroid-a16](tools/waydroid-a16/)).
 They contain **no Google apps**: Google Play and Play services are not
-redistributable. If you want them, adding them is your own choice and
-responsibility.
+redistributable. `felix-waydroid-setup` asks if you want them; your phone then downloads
+them from their own source (about 670 MB more). That is your own choice and
+responsibility. `felix-waydroid-google remove` takes them out again.
 
 Trouble downloading or flashing? Post in the [XDA thread](https://xdaforums.com/t/wip-os-ubuntu-touch-24-04-waydroid-android-16-for-google-pixel-fold-felix-built-with-ai-assistance.4811353/) or open a [GitHub issue](https://github.com/sandrrei/ubuntu-touch-pixel-fold/issues).
 
@@ -77,7 +88,8 @@ Trouble downloading or flashing? Post in the [XDA thread](https://xdaforums.com/
 > Android 17 by normal system update first matches the tested setup. The install keeps the
 > stock **Android 17 bootloader and baseband** and flashes only an **Android 16 base**
 > (vendor and system partitions, *without* `bootloader`/`radio`) for Halium 16.
-> Tested on bootloader `felix-17.0-16466937` with vendor `felix:16/CP1A.260505.005`.
+> Tested on bootloader `felix-17.0-16466937` with vendor `felix:16/CP1A.260505.005`. It also
+> runs on `felix-16.4-14540572`, without the fingerprint reader.
 > Buying one? Check that **OEM unlocking** can be enabled (carrier units such as Verizon
 > can never be unlocked); the bootloader screen should say *Device state: locked (unlockable)*.
 
